@@ -1,0 +1,1 @@
+import{_ as a,o as i,c as h,a2 as r}from"./chunks/framework.CkCmwpxX.js";const k=JSON.parse('{"title":"视线与探头","description":"","frontmatter":{},"headers":[],"relativePath":"视线与探头.md","filePath":"视线与探头.md"}'),n={name:"视线与探头.md"};function e(l,t,d,u,o,f){return i(),h("div",null,[...t[0]||(t[0]=[r("",15)])])}const g=a(n,[["render",e]]);export{k as __pageData,g as default};

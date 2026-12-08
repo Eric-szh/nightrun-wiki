@@ -1,0 +1,1 @@
+import{_ as i,o as h,c as a,a2 as e}from"./chunks/framework.CkCmwpxX.js";const k=JSON.parse('{"title":"营养果","description":"","frontmatter":{},"headers":[],"relativePath":"items/营养果.md","filePath":"items/营养果.md"}'),r={name:"items/营养果.md"};function n(m,t,s,l,f,u){return h(),a("div",null,[...t[0]||(t[0]=[e("",6)])])}const w=i(r,[["render",n]]);export{k as __pageData,w as default};

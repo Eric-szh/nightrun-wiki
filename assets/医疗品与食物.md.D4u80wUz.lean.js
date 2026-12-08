@@ -1,0 +1,1 @@
+import{_ as i,o as h,c as r,a2 as d}from"./chunks/framework.CkCmwpxX.js";const g=JSON.parse('{"title":"医疗品与食物","description":"","frontmatter":{},"headers":[],"relativePath":"医疗品与食物.md","filePath":"医疗品与食物.md"}'),a={name:"医疗品与食物.md"};function n(e,t,l,m,u,f){return h(),r("div",null,[...t[0]||(t[0]=[d("",14)])])}const w=i(a,[["render",n]]);export{g as __pageData,w as default};

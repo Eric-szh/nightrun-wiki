@@ -1,0 +1,1 @@
+import{_ as r,o as d,c as h,a2 as i}from"./chunks/framework.CkCmwpxX.js";const g=JSON.parse('{"title":"夜行流程","description":"","frontmatter":{},"headers":[],"relativePath":"夜行流程.md","filePath":"夜行流程.md"}'),a={name:"夜行流程.md"};function n(e,t,l,u,m,f){return d(),h("div",null,[...t[0]||(t[0]=[i("",15)])])}const w=r(a,[["render",n]]);export{g as __pageData,w as default};

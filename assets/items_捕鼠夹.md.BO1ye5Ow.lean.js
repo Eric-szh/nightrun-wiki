@@ -1,0 +1,1 @@
+import{_ as i,o as h,c as a,a2 as e}from"./chunks/framework.CkCmwpxX.js";const g=JSON.parse('{"title":"捕鼠夹","description":"","frontmatter":{},"headers":[],"relativePath":"items/捕鼠夹.md","filePath":"items/捕鼠夹.md"}'),r={name:"items/捕鼠夹.md"};function n(m,t,l,s,u,f){return h(),a("div",null,[...t[0]||(t[0]=[e("",10)])])}const w=i(r,[["render",n]]);export{g as __pageData,w as default};

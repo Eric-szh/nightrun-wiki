@@ -1,0 +1,1 @@
+import{_ as i,o as r,c as a,a2 as e}from"./chunks/framework.CkCmwpxX.js";const u=JSON.parse('{"title":"嗅盐","description":"","frontmatter":{},"headers":[],"relativePath":"items/嗅盐.md","filePath":"items/嗅盐.md"}'),h={name:"items/嗅盐.md"};function d(n,t,m,s,l,o){return r(),a("div",null,[...t[0]||(t[0]=[e("",6)])])}const g=i(h,[["render",d]]);export{u as __pageData,g as default};

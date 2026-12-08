@@ -1,0 +1,1 @@
+import{_ as i,o as a,c as r,a2 as e}from"./chunks/framework.CkCmwpxX.js";const u=JSON.parse('{"title":"厨刀","description":"","frontmatter":{},"headers":[],"relativePath":"items/厨刀.md","filePath":"items/厨刀.md"}'),h={name:"items/厨刀.md"};function d(n,t,m,s,l,o){return a(),r("div",null,[...t[0]||(t[0]=[e("",6)])])}const g=i(h,[["render",d]]);export{u as __pageData,g as default};

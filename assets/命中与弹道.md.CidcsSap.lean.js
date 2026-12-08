@@ -1,0 +1,1 @@
+import{_ as i,o as h,c as a,a2 as r}from"./chunks/framework.CkCmwpxX.js";const o=JSON.parse('{"title":"命中与弹道","description":"","frontmatter":{},"headers":[],"relativePath":"命中与弹道.md","filePath":"命中与弹道.md"}'),d={name:"命中与弹道.md"};function l(e,t,n,u,m,f){return h(),a("div",null,[...t[0]||(t[0]=[r("",28)])])}const g=i(d,[["render",l]]);export{o as __pageData,g as default};

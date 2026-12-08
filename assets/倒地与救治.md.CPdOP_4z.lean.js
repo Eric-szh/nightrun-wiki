@@ -1,0 +1,1 @@
+import{_ as i,o as a,c as h,a2 as r}from"./chunks/framework.CkCmwpxX.js";const k=JSON.parse('{"title":"倒地与救治","description":"","frontmatter":{},"headers":[],"relativePath":"倒地与救治.md","filePath":"倒地与救治.md"}'),e={name:"倒地与救治.md"};function n(l,t,d,u,m,f){return a(),h("div",null,[...t[0]||(t[0]=[r("",20)])])}const g=i(e,[["render",n]]);export{k as __pageData,g as default};

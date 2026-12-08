@@ -1,0 +1,1 @@
+import{_ as a,o as i,c as r,a2 as e}from"./chunks/framework.CkCmwpxX.js";const u=JSON.parse('{"title":"短柄斧","description":"","frontmatter":{},"headers":[],"relativePath":"items/短柄斧.md","filePath":"items/短柄斧.md"}'),h={name:"items/短柄斧.md"};function d(n,t,s,m,l,o){return i(),r("div",null,[...t[0]||(t[0]=[e("",6)])])}const _=a(h,[["render",d]]);export{u as __pageData,_ as default};

@@ -1,0 +1,1 @@
+import{_ as a,o as h,c as e,a2 as r}from"./chunks/framework.CkCmwpxX.js";const f=JSON.parse('{"title":"努特加","description":"","frontmatter":{},"headers":[],"relativePath":"items/努特加.md","filePath":"items/努特加.md"}'),i={name:"items/努特加.md"};function d(n,t,l,o,s,m){return h(),e("div",null,[...t[0]||(t[0]=[r("",9)])])}const u=a(i,[["render",d]]);export{f as __pageData,u as default};

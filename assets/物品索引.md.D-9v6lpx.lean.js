@@ -1,0 +1,1 @@
+import{_ as i,o as h,c as d,a2 as r}from"./chunks/framework.CkCmwpxX.js";const g=JSON.parse('{"title":"物品索引","description":"","frontmatter":{},"headers":[],"relativePath":"物品索引.md","filePath":"物品索引.md"}'),a={name:"物品索引.md"};function n(e,t,m,l,f,u){return h(),d("div",null,[...t[0]||(t[0]=[r("",6)])])}const w=i(a,[["render",n]]);export{g as __pageData,w as default};

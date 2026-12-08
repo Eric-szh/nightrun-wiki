@@ -1,0 +1,1 @@
+import{_ as a,o as i,c as h,a2 as e}from"./chunks/framework.CkCmwpxX.js";const f=JSON.parse('{"title":"废金属","description":"","frontmatter":{},"headers":[],"relativePath":"items/废金属.md","filePath":"items/废金属.md"}'),r={name:"items/废金属.md"};function d(n,t,l,o,s,m){return i(),h("div",null,[...t[0]||(t[0]=[e("",10)])])}const b=a(r,[["render",d]]);export{f as __pageData,b as default};

@@ -1,0 +1,1 @@
+import{_ as a,o as i,c as h,a2 as r}from"./chunks/framework.CkCmwpxX.js";const f=JSON.parse('{"title":"电击枪","description":"","frontmatter":{},"headers":[],"relativePath":"items/电击枪.md","filePath":"items/电击枪.md"}'),e={name:"items/电击枪.md"};function d(n,t,l,m,s,o){return i(),h("div",null,[...t[0]||(t[0]=[r("",10)])])}const k=a(e,[["render",d]]);export{f as __pageData,k as default};

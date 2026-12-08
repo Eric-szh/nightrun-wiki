@@ -1,0 +1,1 @@
+import{_ as a,o as i,c as r,a2 as h}from"./chunks/framework.CkCmwpxX.js";const u=JSON.parse('{"title":"血袋","description":"","frontmatter":{},"headers":[],"relativePath":"items/血袋.md","filePath":"items/血袋.md"}'),e={name:"items/血袋.md"};function d(n,t,l,m,s,o){return i(),r("div",null,[...t[0]||(t[0]=[h("",9)])])}const k=a(e,[["render",d]]);export{u as __pageData,k as default};

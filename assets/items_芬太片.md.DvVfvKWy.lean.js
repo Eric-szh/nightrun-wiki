@@ -1,0 +1,1 @@
+import{_ as a,o as r,c as i,a2 as d}from"./chunks/framework.CkCmwpxX.js";const f=JSON.parse('{"title":"芬太片","description":"","frontmatter":{},"headers":[],"relativePath":"items/芬太片.md","filePath":"items/芬太片.md"}'),e={name:"items/芬太片.md"};function h(n,t,l,o,s,m){return r(),i("div",null,[...t[0]||(t[0]=[d("",8)])])}const _=a(e,[["render",h]]);export{f as __pageData,_ as default};

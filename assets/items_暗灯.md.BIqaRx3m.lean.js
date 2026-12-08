@@ -1,0 +1,1 @@
+import{_ as t,o as h,c as a,a2 as e}from"./chunks/framework.CkCmwpxX.js";const k=JSON.parse('{"title":"暗灯","description":"","frontmatter":{},"headers":[],"relativePath":"items/暗灯.md","filePath":"items/暗灯.md"}'),r={name:"items/暗灯.md"};function n(m,i,s,l,f,u){return h(),a("div",null,[...i[0]||(i[0]=[e("",4)])])}const w=t(r,[["render",n]]);export{k as __pageData,w as default};

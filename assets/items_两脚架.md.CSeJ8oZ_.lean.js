@@ -1,0 +1,1 @@
+import{_ as i,o as h,c as a,a2 as r}from"./chunks/framework.CkCmwpxX.js";const g=JSON.parse('{"title":"两脚架","description":"","frontmatter":{},"headers":[],"relativePath":"items/两脚架.md","filePath":"items/两脚架.md"}'),e={name:"items/两脚架.md"};function n(m,t,l,s,d,f){return h(),a("div",null,[...t[0]||(t[0]=[r("",6)])])}const k=i(e,[["render",n]]);export{g as __pageData,k as default};

@@ -1,0 +1,1 @@
+import{_ as a,o as h,c as e,a2 as i}from"./chunks/framework.CkCmwpxX.js";const u=JSON.parse('{"title":"垃圾","description":"","frontmatter":{},"headers":[],"relativePath":"items/垃圾.md","filePath":"items/垃圾.md"}'),r={name:"items/垃圾.md"};function d(n,t,l,o,s,m){return h(),e("div",null,[...t[0]||(t[0]=[i("",14)])])}const f=a(r,[["render",d]]);export{u as __pageData,f as default};

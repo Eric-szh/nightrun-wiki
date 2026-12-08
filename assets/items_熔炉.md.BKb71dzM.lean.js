@@ -1,0 +1,1 @@
+import{_ as t,o as h,c as a,a2 as e}from"./chunks/framework.CkCmwpxX.js";const k=JSON.parse('{"title":"熔炉","description":"","frontmatter":{},"headers":[],"relativePath":"items/熔炉.md","filePath":"items/熔炉.md"}'),r={name:"items/熔炉.md"};function n(m,i,s,l,f,u){return h(),a("div",null,[...i[0]||(i[0]=[e("",4)])])}const w=t(r,[["render",n]]);export{k as __pageData,w as default};

@@ -1,0 +1,1 @@
+import{_ as a,o as h,c as d,a2 as e}from"./chunks/framework.CkCmwpxX.js";const u=JSON.parse('{"title":"手电筒","description":"","frontmatter":{},"headers":[],"relativePath":"items/手电筒.md","filePath":"items/手电筒.md"}'),r={name:"items/手电筒.md"};function i(n,t,l,o,b,s){return h(),d("div",null,[...t[0]||(t[0]=[e("",19)])])}const f=a(r,[["render",i]]);export{u as __pageData,f as default};

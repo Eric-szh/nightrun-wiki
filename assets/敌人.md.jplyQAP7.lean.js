@@ -1,0 +1,1 @@
+import{_ as i,o as h,c as d,a2 as r}from"./chunks/framework.CkCmwpxX.js";const g=JSON.parse('{"title":"敌人","description":"","frontmatter":{},"headers":[],"relativePath":"敌人.md","filePath":"敌人.md"}'),a={name:"敌人.md"};function n(e,t,l,m,u,f){return h(),d("div",null,[...t[0]||(t[0]=[r("",8)])])}const w=i(a,[["render",n]]);export{g as __pageData,w as default};
