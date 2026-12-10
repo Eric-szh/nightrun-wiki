@@ -1,1 +1,0 @@
-import{_ as a,o as h,c as l,a2 as t}from"./chunks/framework.CkCmwpxX.js";const o=JSON.parse('{"title":"更新记录","description":"","frontmatter":{},"headers":[],"relativePath":"更新记录.md","filePath":"更新记录.md"}'),r={name:"更新记录.md"};function n(e,i,u,m,f,k){return h(),l("div",null,[...i[0]||(i[0]=[t("",46)])])}const w=a(r,[["render",n]]);export{o as __pageData,w as default};
