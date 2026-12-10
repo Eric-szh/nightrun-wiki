@@ -1,1 +1,0 @@
-import{_ as i,o as r,c as a,a2 as e}from"./chunks/framework.CkCmwpxX.js";const u=JSON.parse('{"title":"剥皮刀","description":"","frontmatter":{},"headers":[],"relativePath":"items/剥皮刀.md","filePath":"items/剥皮刀.md"}'),h={name:"items/剥皮刀.md"};function d(n,t,m,s,l,o){return r(),a("div",null,[...t[0]||(t[0]=[e("",4)])])}const _=i(h,[["render",d]]);export{u as __pageData,_ as default};

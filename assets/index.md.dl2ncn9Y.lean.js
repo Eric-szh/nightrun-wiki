@@ -1,1 +1,0 @@
-import{_ as a,o as l,c as h,a2 as r}from"./chunks/framework.CkCmwpxX.js";const k=JSON.parse('{"title":"深空当铺：长夜 wiki","description":"","frontmatter":{},"headers":[],"relativePath":"index.md","filePath":"index.md"}'),t={name:"index.md"};function e(n,i,u,d,o,m){return l(),h("div",null,[...i[0]||(i[0]=[r("",3)])])}const s=a(t,[["render",e]]);export{k as __pageData,s as default};

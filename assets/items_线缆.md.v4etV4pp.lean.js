@@ -1,1 +1,0 @@
-import{_ as a,o as e,c as r,a2 as i}from"./chunks/framework.CkCmwpxX.js";const _=JSON.parse('{"title":"线缆","description":"","frontmatter":{},"headers":[],"relativePath":"items/线缆.md","filePath":"items/线缆.md"}'),d={name:"items/线缆.md"};function h(n,t,o,l,s,m){return e(),r("div",null,[...t[0]||(t[0]=[i("",8)])])}const u=a(d,[["render",h]]);export{_ as __pageData,u as default};

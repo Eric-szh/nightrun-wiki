@@ -1,1 +1,0 @@
-import{_ as i,o as a,c as r,a2 as h}from"./chunks/framework.CkCmwpxX.js";const u=JSON.parse('{"title":"拦路刀","description":"","frontmatter":{},"headers":[],"relativePath":"items/拦路刀.md","filePath":"items/拦路刀.md"}'),e={name:"items/拦路刀.md"};function n(d,t,m,l,s,o){return a(),r("div",null,[...t[0]||(t[0]=[h("",6)])])}const g=i(e,[["render",n]]);export{u as __pageData,g as default};

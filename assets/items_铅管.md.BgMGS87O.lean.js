@@ -1,1 +1,0 @@
-import{_ as a,o as h,c as i,a2 as r}from"./chunks/framework.CkCmwpxX.js";const u=JSON.parse('{"title":"铅管","description":"","frontmatter":{},"headers":[],"relativePath":"items/铅管.md","filePath":"items/铅管.md"}'),d={name:"items/铅管.md"};function e(n,t,l,m,o,s){return h(),i("div",null,[...t[0]||(t[0]=[r("",9)])])}const b=a(d,[["render",e]]);export{u as __pageData,b as default};

@@ -1,1 +1,0 @@
-import{_ as i,o as a,c as e,a2 as r}from"./chunks/framework.CkCmwpxX.js";const u=JSON.parse('{"title":"碎玻璃","description":"","frontmatter":{},"headers":[],"relativePath":"items/碎玻璃.md","filePath":"items/碎玻璃.md"}'),h={name:"items/碎玻璃.md"};function n(d,t,s,l,m,o){return a(),e("div",null,[...t[0]||(t[0]=[r("",6)])])}const _=i(h,[["render",n]]);export{u as __pageData,_ as default};

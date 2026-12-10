@@ -1,1 +1,0 @@
-import{_ as a,o as h,c as r,a2 as d}from"./chunks/framework.CkCmwpxX.js";const u=JSON.parse('{"title":"闪光弹","description":"","frontmatter":{},"headers":[],"relativePath":"items/闪光弹.md","filePath":"items/闪光弹.md"}'),e={name:"items/闪光弹.md"};function i(n,t,l,o,b,s){return h(),r("div",null,[...t[0]||(t[0]=[d("",16)])])}const f=a(e,[["render",i]]);export{u as __pageData,f as default};

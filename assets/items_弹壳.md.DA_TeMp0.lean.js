@@ -1,1 +1,0 @@
-import{_ as a,o as d,c as r,a2 as e}from"./chunks/framework.CkCmwpxX.js";const u=JSON.parse('{"title":"弹壳","description":"","frontmatter":{},"headers":[],"relativePath":"items/弹壳.md","filePath":"items/弹壳.md"}'),h={name:"items/弹壳.md"};function i(n,t,l,o,s,b){return d(),r("div",null,[...t[0]||(t[0]=[e("",13)])])}const f=a(h,[["render",i]]);export{u as __pageData,f as default};

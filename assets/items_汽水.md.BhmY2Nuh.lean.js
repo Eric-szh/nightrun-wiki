@@ -1,1 +1,0 @@
-import{_ as i,o as r,c as a,a2 as e}from"./chunks/framework.CkCmwpxX.js";const _=JSON.parse('{"title":"汽水","description":"","frontmatter":{},"headers":[],"relativePath":"items/汽水.md","filePath":"items/汽水.md"}'),h={name:"items/汽水.md"};function d(n,t,s,m,l,o){return r(),a("div",null,[...t[0]||(t[0]=[e("",4)])])}const u=i(h,[["render",d]]);export{_ as __pageData,u as default};

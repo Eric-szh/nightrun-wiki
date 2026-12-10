@@ -1,1 +1,0 @@
-import{_ as a,o as e,c as r,a2 as i}from"./chunks/framework.CkCmwpxX.js";const u=JSON.parse('{"title":"剪线钳","description":"","frontmatter":{},"headers":[],"relativePath":"items/剪线钳.md","filePath":"items/剪线钳.md"}'),h={name:"items/剪线钳.md"};function d(n,t,l,o,s,m){return e(),r("div",null,[...t[0]||(t[0]=[i("",10)])])}const f=a(h,[["render",d]]);export{u as __pageData,f as default};

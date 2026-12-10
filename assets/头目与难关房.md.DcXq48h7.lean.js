@@ -1,1 +1,0 @@
-import{_ as i,o as h,c as a,a2 as r}from"./chunks/framework.CkCmwpxX.js";const g=JSON.parse('{"title":"头目与难关房","description":"","frontmatter":{},"headers":[],"relativePath":"头目与难关房.md","filePath":"头目与难关房.md"}'),n={name:"头目与难关房.md"};function e(d,t,l,m,u,f){return h(),a("div",null,[...t[0]||(t[0]=[r("",27)])])}const w=i(n,[["render",e]]);export{g as __pageData,w as default};

@@ -1,1 +1,0 @@
-import{_ as a,o as h,c as i,a2 as r}from"./chunks/framework.CkCmwpxX.js";const f=JSON.parse('{"title":"撬棍","description":"","frontmatter":{},"headers":[],"relativePath":"items/撬棍.md","filePath":"items/撬棍.md"}'),e={name:"items/撬棍.md"};function d(n,t,l,m,o,s){return h(),i("div",null,[...t[0]||(t[0]=[r("",18)])])}const b=a(e,[["render",d]]);export{f as __pageData,b as default};

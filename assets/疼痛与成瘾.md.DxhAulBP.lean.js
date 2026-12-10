@@ -1,1 +1,0 @@
-import{_ as a,o as i,c as h,a2 as d}from"./chunks/framework.CkCmwpxX.js";const k=JSON.parse('{"title":"疼痛与成瘾","description":"","frontmatter":{},"headers":[],"relativePath":"疼痛与成瘾.md","filePath":"疼痛与成瘾.md"}'),r={name:"疼痛与成瘾.md"};function e(n,t,l,u,m,o){return i(),h("div",null,[...t[0]||(t[0]=[d("",22)])])}const g=a(r,[["render",e]]);export{k as __pageData,g as default};

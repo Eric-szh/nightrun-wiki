@@ -1,1 +1,0 @@
-import{_ as d,o as h,c as i,a2 as r}from"./chunks/framework.CkCmwpxX.js";const g=JSON.parse('{"title":"枪械与配件","description":"","frontmatter":{},"headers":[],"relativePath":"枪械与配件.md","filePath":"枪械与配件.md"}'),a={name:"枪械与配件.md"};function n(e,t,l,m,u,f){return h(),i("div",null,[...t[0]||(t[0]=[r("",27)])])}const w=d(a,[["render",n]]);export{g as __pageData,w as default};

@@ -1,1 +1,0 @@
-import{_ as i,o as a,c as h,a2 as e}from"./chunks/framework.CkCmwpxX.js";const f=JSON.parse('{"title":"消音器","description":"","frontmatter":{},"headers":[],"relativePath":"items/消音器.md","filePath":"items/消音器.md"}'),r={name:"items/消音器.md"};function n(d,t,m,l,s,o){return a(),h("div",null,[...t[0]||(t[0]=[e("",11)])])}const k=i(r,[["render",n]]);export{f as __pageData,k as default};
