@@ -1,1 +1,0 @@
-import{_ as i,o as a,c as h,a2 as r}from"./chunks/framework.CkCmwpxX.js";const k=JSON.parse('{"title":"声音与警报","description":"","frontmatter":{},"headers":[],"relativePath":"声音与警报.md","filePath":"声音与警报.md"}'),n={name:"声音与警报.md"};function e(l,t,d,u,m,f){return a(),h("div",null,[...t[0]||(t[0]=[r("",24)])])}const g=i(n,[["render",e]]);export{k as __pageData,g as default};

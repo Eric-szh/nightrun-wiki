@@ -1,0 +1,1 @@
+import{_ as t,o as i,c as a,a2 as n}from"./chunks/framework.CkCmwpxX.js";const _=JSON.parse('{"title":"Loot","description":"","frontmatter":{},"headers":[],"relativePath":"en/Loot.md","filePath":"en/Loot.md"}'),r={name:"en/Loot.md"};function h(m,e,o,l,s,d){return i(),a("div",null,[...e[0]||(e[0]=[n("",34)])])}const g=t(r,[["render",h]]);export{_ as __pageData,g as default};
