@@ -1,1 +1,0 @@
-import{_ as h,o as i,c as a,a2 as d}from"./chunks/framework.CkCmwpxX.js";const k=JSON.parse('{"title":"近战与体力","description":"","frontmatter":{},"headers":[],"relativePath":"近战与体力.md","filePath":"近战与体力.md"}'),r={name:"近战与体力.md"};function e(n,t,l,u,m,o){return i(),a("div",null,[...t[0]||(t[0]=[d("",36)])])}const g=h(r,[["render",e]]);export{k as __pageData,g as default};
