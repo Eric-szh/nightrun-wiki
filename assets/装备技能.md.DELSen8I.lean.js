@@ -1,1 +1,0 @@
-import{_ as i,o as r,c as a,a2 as h}from"./chunks/framework.C9wdWx4j.js";const u=JSON.parse('{"title":"装备技能","description":"","frontmatter":{},"headers":[],"relativePath":"装备技能.md","filePath":"装备技能.md"}'),e={name:"装备技能.md"};function l(d,t,n,m,g,o){return r(),a("div",null,[...t[0]||(t[0]=[h("",25)])])}const f=i(e,[["render",l]]);export{u as __pageData,f as default};

@@ -1,1 +1,0 @@
-import{_ as i,o as a,c as r,a2 as e}from"./chunks/framework.C9wdWx4j.js";const f=JSON.parse('{"title":"无锋","description":"","frontmatter":{},"headers":[],"relativePath":"items/无锋.md","filePath":"items/无锋.md"}'),h={name:"items/无锋.md"};function n(s,t,l,m,o,d){return a(),r("div",null,[...t[0]||(t[0]=[e("",8)])])}const u=i(h,[["render",n]]);export{f as __pageData,u as default};

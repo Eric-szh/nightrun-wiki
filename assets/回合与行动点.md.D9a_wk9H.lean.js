@@ -1,1 +1,0 @@
-import{_ as i,o as r,c as a,a2 as h}from"./chunks/framework.C9wdWx4j.js";const u=JSON.parse('{"title":"回合与行动点","description":"","frontmatter":{},"headers":[],"relativePath":"回合与行动点.md","filePath":"回合与行动点.md"}'),e={name:"回合与行动点.md"};function l(d,t,n,m,g,o){return r(),a("div",null,[...t[0]||(t[0]=[h("",27)])])}const f=i(e,[["render",l]]);export{u as __pageData,f as default};

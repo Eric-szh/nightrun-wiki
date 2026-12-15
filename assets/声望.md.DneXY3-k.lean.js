@@ -1,0 +1,1 @@
+import{_ as i,o as h,c as a,a2 as r}from"./chunks/framework.CkCmwpxX.js";const o=JSON.parse('{"title":"声望","description":"","frontmatter":{},"headers":[],"relativePath":"声望.md","filePath":"声望.md"}'),d={name:"声望.md"};function n(e,t,l,u,m,f){return h(),a("div",null,[...t[0]||(t[0]=[r("",31)])])}const g=i(d,[["render",n]]);export{o as __pageData,g as default};

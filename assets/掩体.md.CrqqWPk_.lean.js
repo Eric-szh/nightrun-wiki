@@ -1,1 +1,0 @@
-import{_ as i,o as r,c as a,a2 as h}from"./chunks/framework.C9wdWx4j.js";const u=JSON.parse('{"title":"掩体","description":"","frontmatter":{},"headers":[],"relativePath":"掩体.md","filePath":"掩体.md"}'),e={name:"掩体.md"};function l(n,t,d,o,m,g){return r(),a("div",null,[...t[0]||(t[0]=[h("",25)])])}const f=i(e,[["render",l]]);export{u as __pageData,f as default};

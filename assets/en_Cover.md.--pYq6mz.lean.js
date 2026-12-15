@@ -1,1 +1,0 @@
-import{_ as e,o as a,c as i,a2 as n}from"./chunks/framework.C9wdWx4j.js";const u=JSON.parse('{"title":"Cover","description":"","frontmatter":{},"headers":[],"relativePath":"en/Cover.md","filePath":"en/Cover.md"}'),r={name:"en/Cover.md"};function o(l,t,h,s,d,c){return a(),i("div",null,[...t[0]||(t[0]=[n("",25)])])}const m=e(r,[["render",o]]);export{u as __pageData,m as default};
