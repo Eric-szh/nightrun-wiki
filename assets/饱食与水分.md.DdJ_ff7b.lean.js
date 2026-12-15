@@ -1,0 +1,1 @@
+import{_ as r,o as i,c as a,a2 as h}from"./chunks/framework.C9wdWx4j.js";const u=JSON.parse('{"title":"饱食与水分","description":"","frontmatter":{},"headers":[],"relativePath":"饱食与水分.md","filePath":"饱食与水分.md"}'),e={name:"饱食与水分.md"};function d(l,t,n,o,m,g){return i(),a("div",null,[...t[0]||(t[0]=[h("",25)])])}const f=r(e,[["render",d]]);export{u as __pageData,f as default};

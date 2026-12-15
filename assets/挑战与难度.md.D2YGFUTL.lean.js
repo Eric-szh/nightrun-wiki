@@ -1,0 +1,1 @@
+import{_ as r,o as i,c as d,a2 as a}from"./chunks/framework.C9wdWx4j.js";const u=JSON.parse('{"title":"挑战与难度","description":"","frontmatter":{},"headers":[],"relativePath":"挑战与难度.md","filePath":"挑战与难度.md"}'),h={name:"挑战与难度.md"};function e(l,t,n,m,g,o){return i(),d("div",null,[...t[0]||(t[0]=[a("",16)])])}const f=r(h,[["render",e]]);export{u as __pageData,f as default};
