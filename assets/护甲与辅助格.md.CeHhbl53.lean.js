@@ -1,1 +1,0 @@
-import{_ as i,o as h,c as r,a2 as a}from"./chunks/framework.CkCmwpxX.js";const g=JSON.parse('{"title":"护甲与辅助格","description":"","frontmatter":{},"headers":[],"relativePath":"护甲与辅助格.md","filePath":"护甲与辅助格.md"}'),d={name:"护甲与辅助格.md"};function n(e,t,l,m,u,f){return h(),r("div",null,[...t[0]||(t[0]=[a("",31)])])}const w=i(d,[["render",n]]);export{g as __pageData,w as default};
