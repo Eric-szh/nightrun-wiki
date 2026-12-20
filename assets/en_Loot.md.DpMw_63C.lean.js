@@ -1,0 +1,1 @@
+import{_ as t,o as i,c as a,a2 as n}from"./chunks/framework.D06E2E-6.js";const g=JSON.parse('{"title":"Loot","description":"","frontmatter":{},"headers":[],"relativePath":"en/Loot.md","filePath":"en/Loot.md"}'),r={name:"en/Loot.md"};function h(m,e,o,l,s,d){return i(),a("div",null,[...e[0]||(e[0]=[n("",36)])])}const _=t(r,[["render",h]]);export{g as __pageData,_ as default};

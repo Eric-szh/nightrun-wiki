@@ -1,0 +1,1 @@
+import{_ as i,o as a,c as h,a2 as r}from"./chunks/framework.D06E2E-6.js";const g=JSON.parse('{"title":"声音与警报","description":"","frontmatter":{},"headers":[],"relativePath":"声音与警报.md","filePath":"声音与警报.md"}'),n={name:"声音与警报.md"};function e(l,t,d,u,m,f){return a(),h("div",null,[...t[0]||(t[0]=[r("",25)])])}const o=i(n,[["render",e]]);export{g as __pageData,o as default};

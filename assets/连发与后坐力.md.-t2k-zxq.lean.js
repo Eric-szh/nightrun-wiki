@@ -1,1 +1,0 @@
-import{_ as i,o as h,c as d,a2 as r}from"./chunks/framework.CkCmwpxX.js";const k=JSON.parse('{"title":"连发与后坐力","description":"","frontmatter":{},"headers":[],"relativePath":"连发与后坐力.md","filePath":"连发与后坐力.md"}'),a={name:"连发与后坐力.md"};function n(e,t,l,u,m,f){return h(),d("div",null,[...t[0]||(t[0]=[r("",30)])])}const o=i(a,[["render",n]]);export{k as __pageData,o as default};
