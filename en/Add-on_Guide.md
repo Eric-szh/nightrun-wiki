@@ -1,0 +1,4881 @@
+# Add-on Guide
+
+This guide is for authors who want their mod to work with Probably Stolen: The Long Night: bring your guns on a Night Run, or add new fire modes, modifiers and sites.
+
+Written for The Long Night 0.3.7 (interface version 3).
+
+## What do you want to do?
+
+| Goal | Code needed? | Page |
+|---|---|---|
+| Start from zero and see a gun of your own | Yes, about ten minutes | [Your First Gun](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Your_First_Gun.md) |
+| Let existing guns, ammo and magazines come along on a Night Run | Usually nothing to do | [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md) |
+| Change a gun's Night Run damage, costs or class, or add a caliber | Tags, or registering | [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md) |
+| Let enemies carry your gun | Registering | [Let enemies carry your gun](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md#let-enemies-carry-your-gun) |
+| Add melee weapons, armor plates or throwables | Tags | [Melee, Plates and Throwables](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Melee,_Plates_and_Throwables.md) |
+| Give a gun a new way to fire | Registering | [Fire Modes](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Fire_Modes.md) |
+| Change hit chance, damage or AP, apply a state, or act at a certain moment | Registering | [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md) |
+| Add a site to the objective board | Registering | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md) |
+| Read a gun's Night Run numbers, or find out whether the player is on a Night Run | Queries | [Queries and Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md) |
+| Find out why a registration did nothing | | [Log Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Log_Messages.md) |
+| Ask for something that is not here | | [Versions and Requests](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Versions_and_Requests.md) |
+
+## Three ways to connect
+
+You can combine all three.
+
+**Do nothing**: The Long Night recognizes guns, ammo, melee weapons and armor plates made the vanilla way.
+
+**Add a tag**: in the item's factory function, add a tag that starts with `nightrun.`. This line makes The Long Night treat the gun as a rifle:
+
+```csharp
+item.ModifyTag("nightrun.gun_class", t => t.Enable().SetString("rifle"));
+```
+
+Without The Long Night, tags do nothing and cause no errors.
+
+**Register**: hand The Long Night a table from code. These lines raise the gun's Night Run damage to 1.5 times:
+
+```csharp
+var gun = ModHelper.Lookup<Action<string, Row>>("nightrun", "register_gun");
+if (gun != null) gun("yourmod.rifle", new Row { { "source", "yourmod" }, { "damage_pct", 150 } });
+```
+
+`Row` is short for `Dictionary<string, object>`. Declare it at the top of the file: `using Row = System.Collections.Generic.Dictionary<string, object>;`. The whole guide uses it.
+
+## How registering works
+
+`ModHelper.Lookup` is part of the game. It gets a function that another mod has made public. Every registration takes the same three steps:
+
+1. Get The Long Night's function with `Lookup`, for example `"register_gun"`.
+2. Check for `null`. It is `null` when the player does not have The Long Night, or has an old version. Skip the rest in that case.
+3. Hand it an ID and a table.
+
+Register inside `ModHook.OnModItemDirectoryInit`. It is called once, the first time a store loads after the game starts. All mods are loaded by then, so load order does not matter. Loading a save later does not call it again, and registrations stay in effect until the game closes.
+
+## Requirements
+
+- **No reference to The Long Night's files**, and no permissions to declare. Registering uses built-in .NET types only.
+- **Whether to list it as a prerequisite**: if your mod works without The Long Night, do not. If it only adds things to The Long Night, you may, and the mod menu will then tell players who do not have it.
+- **Mod ID**: `source` in a registration must match the ID in `manifest.xml` exactly. The Long Night uses it to find your localization table and icons, and to remove your registrations when the player disables your mod.
+
+## Sample mod
+
+The public repository has a mod that builds as is: [sample_mod](https://github.com/Eric-szh/nightrun/tree/main/sample_mod). It registers a gun, a fire mode and a site. The examples in this guide are in its `Examples` folder, and all of them compile.
+
+# Your First Gun
+
+By the end of this page you will have a rifle of your own in your store, fire it on a Night Run, and raise its damage. It takes about ten minutes.
+
+You start from the sample mod, not from an empty project.
+
+## Before you start
+
+- The game, with The Long Night 0.3.7 or later.
+- The [.NET SDK](https://dotnet.microsoft.com/download) 8.0 or later.
+- A save you use for testing.
+
+## Step 1: Download the sample and build it
+
+1. Open the [public repository](https://github.com/Eric-szh/nightrun), click Code, then Download ZIP, and extract it.
+2. Open a command line in the `sample_mod` folder and run:
+
+```text
+dotnet build -c Release
+```
+
+If the game is not in the default install folder, add its location:
+
+```text
+dotnet build -c Release -p:Game="D:\SteamLibrary\steamapps\common\Probably Stolen"
+```
+
+If it ends with "0 Error(s)" and `sample_mod` now has a `build` folder, this step worked.
+
+## Step 2: Install it
+
+1. In the game folder, under `Mods`, create a folder named `YourMod`.
+2. Copy everything from `build` into it. `YourMod` should now look like this:
+
+```text
+Mods\YourMod\
+    YourMod.dll
+    manifest.xml
+    Localization\zh.csv, en.csv
+    Textures\Items\tap.png, depot_card.png
+```
+
+3. Start the game and enable The Long Night Sample Mod in the main menu's mod list. The Long Night must be enabled too.
+4. Restart the game.
+
+If you load a save now, the gun is not in your store yet. It is registered, but nothing sells or drops it. The next step gives you one.
+
+## Step 3: Put one in your store
+
+`Examples\TestGun.cs` in the sample has a function that puts a gun in your inventory after a save loads:
+
+```csharp
+internal static void PutInStore()
+{
+    ModHook.OnGameLoadedLate += () =>
+    {
+        GameItem gun = ModHelper.SpawnItem("yourmod.rifle");
+        if (gun != null) ModHelper.MoveItemToInventory(gun);
+    };
+}
+```
+
+Open `SampleMod.cs`, find this line in `Init`, and delete the `//` at the start to switch it on:
+
+```csharp
+// TestGun.PutInStore();    // For testing: puts one in your store after loading
+```
+
+Build again, copy the contents of `build` again, restart the game and load your test save. Your inventory now has a "Sample Rifle". It looks like a book because the sample borrows a vanilla sprite.
+
+Point at it. The tooltip ends with a "[Night Run]" part that shows hit chance, shots and damage. That part means The Long Night recognizes the gun. The damage shown is 55.
+
+Every load adds one more rifle. Put the `//` back when you are done testing.
+
+## Step 4: Take it on a Night Run
+
+1. After closing the store, start a Night Run, put the Sample Rifle in a hand slot, choose a site and set out.
+2. In a room with enemies, click the mode button beside the gun on the right. It cycles through Single, Double tap (the icon with two bullets) and Burst.
+3. Point at an enemy to see the hit preview, then click again to fire.
+
+## Step 5: Change a number
+
+Open `SampleGun.cs` and find where the gun is registered:
+
+```csharp
+gun(Rifle, new Row
+{
+    { "source", "yourmod" },
+    { "gun_class", "rifle" },
+    { "one_hand", false },
+    { "damage_pct", 110 },
+```
+
+`damage_pct` multiplies the damage by that percentage. A 7.62 round does 50, and 110% of that is the 55 you saw in step 3. Change it to 150, then build, copy and restart. The tooltip now shows 75.
+
+## Step 6: Make it yours
+
+- Replace `yourmod` with your mod ID in every file: the code, `manifest.xml` and both localization tables. Use only lowercase letters, digits and underscores.
+- `YourMod` is the assembly name. If you change it, change it in `SampleMod.csproj`, `manifest.xml` and every `.cs` file together.
+- `Create` decides what the gun is: sprite, name, caliber, stats, attachment slots and price, the same way vanilla guns are made.
+- Delete the examples you do not need. The site is in `GuideSite.cs`, and the `Examples` folder is only for reference. Keep `FireContext.cs`, because fire modes use it.
+
+## If it did not work
+
+| What you see | What to do |
+|---|---|
+| The build cannot find `Assembly-CSharp` | The game location is wrong. Add `-p:Game=` as in step 1 |
+| The sample is not in the mod list | `manifest.xml` must sit directly in `Mods\YourMod\`, not one folder deeper |
+| No gun in the inventory | The mod is not enabled, the game was not restarted after a change, or the inventory is full |
+| The gun is there, but the tooltip has no "[Night Run]" part | The Long Night is not enabled, or is older than 0.3.7 |
+| A changed number has no effect | `Mods\YourMod\YourMod.dll` is still the old one. Copy it again and restart |
+
+If none of these help, see [Log Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Log_Messages.md).
+
+## Next
+
+- [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md): the other numbers, and how to let enemies carry your gun.
+- [Fire Modes](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Fire_Modes.md): how "Double tap" is written.
+
+# Guns and Ammo
+
+Take your guns, ammo and magazines on a Night Run, and change their numbers there. Tags work in every version. Registering is available from The Long Night 0.3.7 (interface version 3).
+
+The Long Night recognizes guns and ammo made the vanilla way on its own; you write nothing. To change the result, there are two ways:
+
+| Way | Where you write it | What it can do |
+|---|---|---|
+| Tags | In the function that creates the item: add a tag that starts with `nightrun.` | Change the class, add a caliber, set magazine capacity, a few special kinds of gun |
+| Registering | Call `register_gun` in `ModHook.OnModItemDirectoryInit` | Change damage, AP (action points), shots, fire modes and reloading, and let enemies carry your gun |
+
+**When not to**: to write a way of firing yourself, see [Fire Modes](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Fire_Modes.md). To add hit chance or damage only in some situations, see [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md).
+
+**What you get**: when you hover over your gun in the store, the tooltip ends with a "[Night Run]" section showing hit chance, shots and damage. The player can take the gun on a Night Run. Enemies can carry it too, and leave it to the player when they go down.
+
+All the code on this page is in [GunExamples.cs](https://raw.githubusercontent.com/Eric-szh/nightrun/main/sample_mod/Examples/GunExamples.cs) in the sample mod.
+
+## How The Long Night recognizes your guns and ammo
+
+### Guns
+
+Any gun made with the vanilla `GunHelper.InitGun` is recognized with nothing added. The Long Night looks for these, and needs all of them:
+
+| What it looks for | Where it comes from |
+|---|---|
+| Item types `WEAPON` and `FIREARM` | Your calls to `item.SetGameItemType` |
+| Caliber `GUN_CALIBER_TAG` | `InitGun` |
+| Firepower `GUN_CURRENT_FIREPOWER_TAG` | `InitGun` |
+| Accuracy `GUN_CURRENT_ACCURACY_TAG` | `InitGun` |
+| Recoil Control `GUN_CURRENT_RECOIL_TAG` | `InitGun` |
+| Reliability `GUN_CURRENT_RELIABILITY_TAG` | `InitGun` |
+| Ergonomics `GUN_CURRENT_ERGONOMICS_TAG` | `InitGun` |
+
+Style, `GUN_CURRENT_STYLE_TAG`, may be missing. It then counts as 0 and the gun never crits.
+
+### Ammo
+
+A gun only uses ammo with the same caliber number as itself. If your gun has a new caliber, add ammo for it too, or the tooltip says "No matching ammo; loaded magazine only".
+
+```csharp
+private static GameItem RifleAmmo()
+{
+    GameItem item = ItemDirectory.CreateEmptyItem("yourmod.rifle_ammo");
+    item.SetSpriteAndShape("Items/items_sec", "heavy_pistol_ammo");              // Use your own sprite here
+    item.name = ModHelper.GetLocalized("yourmod", "rifle_ammo_name");
+    item.SetValue(30);
+    item.SetGameItemType("AMMUNITION");
+    item.ModifyTag("GUN_CALIBER_TAG", t => t.Enable().SetInt(762));              // Same caliber as the gun
+    item.ModifyTag("AMMO_TYPE_TAG", t => t.Enable().SetString("NORMAL_AMMO"));   // Standard ammo
+    return item;
+}
+```
+
+The Long Night looks for three things on ammo: item type `AMMUNITION`, caliber `GUN_CALIBER_TAG` (1 to 999999) and ammo type `AMMO_TYPE_TAG`. Ammo boxes and other containers do not count as ammo.
+
+| Value of `AMMO_TYPE_TAG` | Ammo type | On a Night Run |
+|---|---|---|
+| `NORMAL_AMMO` | Standard | The numbers of the caliber |
+| `ARMOR_PIERCING_AMMO` | Armor-piercing | Better at going through and wearing down armor, see [Reference: calibers](#reference-calibers); only 70% damage to people without armor |
+| `NON_LETHAL_AMMO` | Non-lethal | 33% less damage; people it takes down are unconscious and do not bleed |
+| `AIRBURST_AMMO` | Airburst | Only matters for grenades |
+
+How many rounds one item holds depends on the caliber: a 7.62mm item is 10 rounds. To set it yourself, write this on the ammo:
+
+```csharp
+ammo.ModifyTag("nightrun.rounds_per_item", t => t.Enable().SetInt(25));      // One item is 25 rounds
+```
+
+Once a Night Run has used part of an ammo item, it becomes a vanilla item with limited uses, and its tooltip shows the uses left. If your ammo already has limited uses, the rounds follow the share that is left: a 10-round item with half its uses left is 5 rounds.
+
+### How to check it worked
+
+Load a save and hover over the gun:
+
+- "[Night Run]" at the end of the tooltip means the gun is recognized.
+- "Ammo:" followed by the name of your ammo means the ammo is recognized too.
+- If it says "Unsupported caliber, treated as 10mm", see [Add a new caliber](#add-a-new-caliber).
+
+## Change the class
+
+The class decides how many hands the gun needs, which fire modes it has, and how much each stat is worth. When a gun does not say its class, The Long Night guesses by length: 7 tiles or longer in the inventory is a rifle, shorter is a pistol. If the guess is wrong, state the class in the function that creates the gun:
+
+```csharp
+item.ModifyTag("nightrun.gun_class", t => t.Enable().SetString("rifle"));    // Rifle
+```
+
+The tooltip and the "Gun Stats" panel show the new class. There are six values:
+
+| Value | Class | Hands | Fire modes | AP per use |
+|---|---|---|---|---|
+| `pistol` | Pistol | One | Single, Burst | 1 |
+| `smg` | SMG | Two | Single, Burst, Sweep | 2 |
+| `shotgun` | Shotgun | Two | One blast of pellets that spreads in a cone | 2 |
+| `rifle` | Rifle | Two | Single, 3-Round Burst, Burst | Single 1, the others 2 |
+| `sniper` | Sniper rifle | Two | 1 shot at a time | 2, plus working the bolt if firepower is low |
+| `mg` | Machine gun | Two | Single, Burst, Suppression over a stretch of floor | 2 |
+
+Two kinds of gun cannot change class: every 12 gauge gun is a shotgun, and every 40mm gun is a grenade launcher.
+
+### A one-handed SMG
+
+"One-handed" is not a class. You add it to another class:
+
+```csharp
+item.ModifyTag("nightrun.gun_class", t => t.Enable().SetString("smg"));      // SMG
+item.ModifyTag("nightrun.gun_one_hand", t => t.Enable());                    // Held in one hand
+```
+
+The gun still counts as an SMG, with these changes: it takes one hand; its optimal range is 1 tile shorter; each round adds 1.5 times the recoil; people within 4 tiles of you find it harder to dodge your bullets, 5 percentage points less at each distance.
+
+One-handed does nothing on a gun that is 7 tiles or longer in the inventory, or that has `nightrun.gun_long`. Pistols are one-handed already.
+
+### Double barrels and revolvers
+
+Put `nightrun.gun_barrels` on a shotgun and it holds one shell per barrel, with the fire modes Single (one barrel) and All (every barrel). Put `nightrun.gun_revolver_feed` on a revolver and a jam is just one dud round, with nothing to clear. See [Reference: tags](#reference-tags).
+
+## Add a new caliber
+
+A caliber is a whole number. A gun and its ammo match when they carry the same number. On a Night Run each caliber has five numbers: damage per round, gunshot noise, optimal range, falloff, and how much recoil each round adds.
+
+- **Optimal range**: at exactly this many tiles, hit chance is the hit chance of the gun. Closer is higher, farther is lower.
+- **Falloff**: how fast hit chance drops past the optimal range. A larger number drops faster.
+
+There are four ways. Take the simplest one that fits:
+
+| Way | When to use it | Shares ammo with the original caliber? |
+|---|---|---|
+| 1. Use a built-in number | It is the same round in real life | Yes |
+| 2. Copy a built-in caliber | You want separate ammo with the numbers of a built-in caliber | No |
+| 3. Write the five numbers | No built-in caliber fits | No |
+| 4. Write nothing | You want it running first | No |
+
+### Way 1: use a built-in number
+
+Give the gun and the ammo caliber 762 and it is a full-power 7.62mm rifle round, 50 damage per round. 762 ammo from other mods fits your gun too. All the numbers are in [Reference: calibers](#reference-calibers).
+
+### Way 2: copy a built-in caliber
+
+Give the ammo your own number, such as 3080, and add one tag:
+
+```csharp
+ammo.ModifyTag("nightrun.caliber_as", t => t.Enable().SetInt(762));          // Use the numbers of 762
+```
+
+A 3080 gun also does 50 per round but only takes 3080 ammo. Only seven values work: 22, 10, 45, 12, 762, 556 and 50. With 12, the gun counts as a shotgun.
+
+### Way 3: write the five numbers
+
+```csharp
+ammo.ModifyTag("nightrun.caliber_damage", t => t.Enable().SetFloat(4.6f));   // 46 per round: the unit is 10
+ammo.ModifyTag("nightrun.caliber_noise", t => t.Enable().SetInt(3));         // Noise 3
+ammo.ModifyTag("nightrun.caliber_range", t => t.Enable().SetInt(7));         // Optimal range 7 tiles
+ammo.ModifyTag("nightrun.caliber_falloff", t => t.Enable().SetInt(4));       // How fast hit chance drops past that
+ammo.ModifyTag("nightrun.caliber_recoil", t => t.Enable().SetInt(30));       // 30 recoil per round
+```
+
+A rifle with 87% hit chance firing this ammo has 87% at 7 tiles and 64% at 9.
+
+- `caliber_damage` is required. Without it, the other four are not read.
+- With only `caliber_damage`, the other four are those of 10mm: noise 2, optimal range 5, falloff 6, recoil 18.
+- Damage can be a decimal. The other four must be integers written with `SetInt`.
+- There is no upper limit. The Long Night is balanced around these ranges: damage 3 to 5 (30 to 50 per round), noise 1 to 4, optimal range 3 to 8, falloff 3 to 8.
+
+### Way 4: write nothing
+
+The gun is treated as 10mm, 38 damage per round, and still works. The tooltip says "Unsupported caliber, treated as 10mm".
+
+### On the ammo or on the gun
+
+Usually on the ammo, so every gun of that caliber gets the numbers. On a gun they apply to that gun only, and the rounds per item and the kind of casing stay those of 10mm. If both have them, the gun wins.
+
+Pick a number others are unlikely to use. If two mods give the same number different values, the one The Long Night reads first counts. Built-in numbers do not read these tags.
+
+In The Long Night's settings, under "Caliber overrides", the player can make a gun count as another caliber. What the player writes there wins.
+
+## Set magazine capacity
+
+How many rounds a gun holds depends on the magazine attachment fitted to it. If you made the magazine attachment, state its capacity with a tag:
+
+```csharp
+magazine.ModifyTag("nightrun.mag_capacity", t => t.Enable().SetInt(30));     // Holds 30 rounds
+```
+
+`magazine` is a magazine attachment made with the vanilla `GunModHelper.InitGunModMagazine`. Write 1 to 999; anything else counts as not written.
+
+Without this tag, The Long Night tries these three in order and uses the first that gives a result:
+
+1. Read the description of the magazine, such as "可容纳14发", "容量12发", "A 14 round magazine" or "holds 30 rounds". A description with two different counts is not used.
+2. Find the existing magazine with the closest firepower bonus and use its capacity. Only calibers 22, 10 and 762 have magazines to compare with.
+3. 4 plus firepower ÷ 10. Firepower 90 gives 13 rounds. Shotguns hold 6 at firepower 85, 1 more per 10 above, 1 less per 10 below, and at least 2.
+
+To set how many rounds the gun holds with no magazine attachment, use `magazine` in `register_gun`, covered next.
+
+## Change the numbers with register_gun
+
+Tags can only change the class. For damage, AP, fire modes and reloading, use `register_gun`: give the item ID and the fields you want to change. Fields you leave out stay as they are. It also works on vanilla guns and on The Long Night's own guns.
+
+### Change the damage
+
+**Step 1**: register in `ModHook.OnModItemDirectoryInit`.
+
+```csharp
+var gun = ModHelper.Lookup<Action<string, Row>>("nightrun", "register_gun");
+if (gun == null) return;             // No Long Night, or older than 0.3.7
+gun("yourmod.rifle", new Row
+{
+    { "source", "yourmod" },         // Your mod ID
+    { "damage_pct", 150 },           // 150% damage per round
+});
+```
+
+**Step 2**: build, restart the game and hover over the gun. 7.62mm does 50 per round. If the tooltip says 75, it worked.
+
+`damage_pct` is the percentage of the caliber's damage that each round does:
+
+| Value | Meaning | 7.62mm (50 per round) | 10mm (38 per round) |
+|---|---|---|---|
+| Left out, or 100 | No change | 50 | 38 |
+| 150 | 1.5 times | 75 | 57 |
+| 50 | Half | 25 | 19 |
+| 110 | A tenth more | 55 | 42 (41.8, rounded up) |
+
+On a shotgun it applies to each pellet, on a grenade launcher to the blast.
+
+### Change AP, reloading and the magazine
+
+Put every field for one gun in one call. If the same mod registers the same gun twice, the second call replaces the first one completely.
+
+```csharp
+gun("yourmod.rifle", new Row
+{
+    { "source", "yourmod" },
+    { "damage_pct", 150 },
+    { "shot_ap", 3 },                // 3 AP per burst
+    { "single_ap", 2 },              // 2 AP per single shot
+    { "reload_ap", 1 },              // Reloading always costs 1 AP
+    { "magazine", 20 },              // 20 rounds with no magazine fitted
+});
+```
+
+A rifle normally pays 2 AP for Burst and 1 for Single. Here each costs 1 more, for 1.5 times the damage. Sweep, 3-Round Burst and Suppression also cost `shot_ap`.
+
+A gun that can only fire 1 shot at a time pays `single_ap` and ignores `shot_ap`. That covers shotguns and sniper rifles, and pistols and rifles with low firepower.
+
+### Change the fire modes
+
+```csharp
+gun("yourmod.rifle", new Row
+{
+    { "source", "yourmod" },
+    { "modes", new[] { "Single", "yourmod.two_shots", "Burst" } },
+});
+```
+
+The mode button goes through them in the order you write. This rifle does not list 3-Round Burst, so it does not have it. Values you can use:
+
+| Value | Mode | Shots per use the gun needs |
+|---|---|---|
+| `Single` | Single | 2 |
+| `Burst` | Burst | Any. Always there; goes last if you leave it out |
+| `Sweep` | Sweep | 2 |
+| `Triple` | 3-Round Burst | 3 |
+| `Band` | Suppression | Any |
+| An ID such as `yourmod.two_shots` | A mode registered with `register_fire_mode` | Its `min_shots` |
+
+Upper and lower case matter. If the gun fires too few shots, the button skips that mode.
+
+### Change the shots per use
+
+The number of shots comes from firepower. `shots_base` is the number at firepower 0, and the shots earned by firepower are added to it. `shot_cap` is the most it can fire.
+
+For example, a rifle with firepower 90 fires 3: 1 base shot plus 2 from firepower. With `{ "shots_base", 3 }` it fires 5; with `{ "shot_cap", 2 }` it fires 2.
+
+## Make a gun that runs on energy cells
+
+The energy cell in the gun is the magazine, and reloading swaps the cell. All four vanilla energy cells work.
+
+**Step 1**: use caliber 7301 and make the magazine slot accept cells.
+
+```csharp
+private static readonly HashSet<string> Cells = new HashSet<string> { "energy_credit", "energy_credit_ext", "energy_credit_breeder", "energy_credit_dis" };
+
+private static GameItem CellPistol()
+{
+    var w = GunModHelper.CreateGunModWindow(true, true, 5);
+    GameItem item = ItemDirectory.CreateEmptyItem("yourmod.cell_pistol");
+    item.SetContentWindow(w.Item1);
+    item.SetSpriteAndShape("Items/items_misc", "manual1");                       // Use your own sprite here
+    item.name = ModHelper.GetLocalized("yourmod", "cell_pistol_name");
+    item.SetGameItemType("WEAPON");
+    item.SetGameItemType("FIREARM");
+    AudioHelper.InitPistol(item);
+    // firepower, style, reliability, recoil control, ergonomics, accuracy, caliber
+    GunHelper.InitGun(item, 40, 50, 80, 50, 70, 60, 7301);
+    w.Item4.mayInventoryAddItemFunc = (it, inv) => Cells.Contains(it.identifier) && GeneralHelper.IsItemOwned(it);    // The magazine slot takes energy cells only
+    GunModHelper.EnableStockSlot(w.Item2);
+    GunModHelper.EnableRailSlot(w.Item3);
+    GunModHelper.EnableUnderbarrelSlot(w.Item5);
+    GunModHelper.EnableBarrelSlot(w.Item6);
+    GunModHelper.EnableSpecialSlot(w.Item7);
+    GunModHelper.EnableSpecialSlot(w.Item8);
+    GunModHelper.EnableSpecialSlot(w.Item9);
+    item.SetValue(300);
+    GunHelper.SetEquipmentCondition(item, ItemFeatureList.EquipmentCondition.Good);
+    return item;
+}
+```
+
+Do not call `EnableMagazineSlot` on the magazine slot as well. It would make the slot take only magazines again.
+
+**Step 2**: register how much energy each shot uses. `gun` is the `register_gun` from the previous section.
+
+```csharp
+gun("yourmod.cell_pistol", new Row
+{
+    { "source", "yourmod" },
+    { "gun_class", "pistol" },
+    { "cells", true },               // The magazine is an energy cell
+    { "cell_per_shot", 5 },          // 5 energy per shot
+    { "damage_pct", 150 },
+});
+```
+
+Caliber 7301 runs on cells already, so `cells` is optional there. With any other caliber it is required. 7301 does 34 per round, and 150% of that is 51.
+
+**Step 3**: drag a cell into the magazine slot and look at the "Gun Stats" panel. If it says "Magazine 20 (installed cell)", it worked.
+
+The shots in a cell are its energy divided by the energy per shot, rounded down:
+
+| Cell | Full charge | At 5 per shot | Without `cell_per_shot` |
+|---|---|---|---|
+| Energy Cell `energy_credit` | 100 | 20 shots | 8 shots (12 each) |
+| Energy Cell (Mk. II) `energy_credit_ext` | 250 | 50 shots | 25 shots (10 each) |
+| Self Charging Energy Cell `energy_credit_breeder` | 100 | 20 shots | 8 shots (12 each) |
+| Disposable Battery `energy_credit_dis` | 1000 | 200 shots | 83 shots (12 each) |
+
+Enemies have no cells, so they never carry a gun that runs on them. These guns also leave no casings.
+
+## Let enemies carry your gun
+
+### If you write nothing
+
+Enemies may already carry your gun, with no attachments. All modded guns without `pool_base` together have at most a 30% chance per pick.
+
+To give enemies attachments and make the gun show up more often, write `pool_base`. It holds the base stats of the copy enemies carry: you tell The Long Night what the gun is like with nothing fitted, and it fits attachments for the enemy.
+
+```csharp
+gun("yourmod.old_rifle", new Row
+{
+    { "source", "yourmod" },
+    { "gun_class", "rifle" },                              // Tags are not read in enemy hands, so set the class here
+    { "damage_pct", 90 },
+    { "enemy_pool", "all" },                               // Which enemies can carry it
+    { "pool_base", new Row                                 // Base stats of the copy enemies carry
+        {
+            { "caliber", 762 },
+            { "stats", new[] { 30, 45, 35, 42, 50, 40 } }, // Firepower, accuracy, recoil control, reliability, ergonomics, style
+            { "slots", new[] { "Rail" } },                 // Rail attachments only
+        }
+    },
+});
+```
+
+Go to the Cartel Stash and hover over the soldiers with guns to see their gear. If one of them has your gun, it worked. Guns are picked at random, so it may take a few trips. When he goes down and leaves the gun, the attachments are on it.
+
+- Use the same numbers in `stats` as in the function that creates your gun. The gun the player loots is made by that function, so if the two differ, the looted gun is not the one the enemy was using.
+- `pool_base` only affects the copy in enemy hands. The player's gun does not change.
+- If your gun uses a new caliber of its own, `caliber` in `pool_base` does not accept it. Use a built-in caliber with similar numbers, and enemies fire with the numbers of that one. For example, for 44 damage per round and optimal range 7, use 545. A gun taken from an enemy is made by your factory function, so it still has your new caliber.
+- With `pool_base`, no `nightrun.` tag is read in enemy hands. Put the class and one-handedness in the same call with `gun_class` and `one_hand`. The effects of `nightrun.gun_fx` do nothing in enemy hands.
+- Fields such as `gun_class` and `damage_pct` apply to both the player and enemies. The one exception is grenade launchers: `damage_pct` is not applied in enemy hands.
+
+### Who carries it
+
+The Long Night gives every gun, together with its attachments, a combat score. Stronger guns score higher. The scores are split into four tiers, and each enemy picks only from the range he can reach, so a gun that is too strong or too weak never shows up on him. The old rifle in the example scores about 89, or 85 to 99 with a sight, so ordinary cartel soldiers can get it.
+
+| Tier | Score | Which guns mark it |
+|---|---|---|
+| 0 | Below 63 | Weaker than the Ironcraft 10 |
+| 1 | 63 to 98 | Ironcraft 10 up to the Sentinel Mk. III |
+| 2 | 98 to 156 | Sentinel Mk. III up to the Peacemaker |
+| 3 | 156 and up | Peacemaker or stronger |
+
+Upgunned is a challenge the player can tick before setting out. Expert difficulty includes level 1, Master includes level 2.
+
+| Enemy | Normally | Upgunned 1 | Upgunned 2 |
+|---|---|---|---|
+| Soldiers with guns in the Cartel Stash | Tier 1 | Score 80 to 127 | Tier 2 |
+| Old Grudge enemies in the Cartel Stash | Tier 2 | Score 127 to about 250 | Tier 3 |
+| Old Grudge enemies in the Thieves' Den | Tier 1 | Score 80 to 127 | Tier 2 |
+| Thieves with guns, and scavs given a gun | No pick, a fixed gun | Score 45 to 80 | Tier 1 |
+| The leader in the Scav Camp | No pick, a fixed gun | Score 80 to 127, one-handed only | Tier 2, one-handed only |
+| Mercenaries in Upper Levels Storage | Score 80 to 127, each only his own class of gun | Same | Same |
+
+- Thieves, scavs and the camp leader never get a gun that scores lower than their usual one. If nothing fits, they keep the usual one.
+- Machine guns only go to tougher enemies (veterans and elites), never to ordinary ones.
+- Scores and tier limits change with The Long Night's balance.
+
+To find the score of your gun, leave `pool_base` out for now, enter the store, wait a moment, then open The Long Night's log and search for the item ID. This line has the score (分) and the tier (档):
+
+```text
+[枪池]   yourmod.old_rifle|旧步枪|口径 762|分 88.9|档 1
+```
+
+If the line is missing, The Long Night reused its saved result. Close the game, delete `foreign_gun_cache.txt` next to the log, and start again.
+
+### Keep it away from enemies
+
+```csharp
+gun("yourmod.rifle", new Row { { "source", "yourmod" }, { "enemy_pool", "none" } });
+```
+
+With `"cartel"`, `enemy_pool` limits the gun to soldiers and Old Grudge enemies in the Cartel Stash. Machine guns set to `"cartel"` have an exception: with Upgunned on, veterans and elites elsewhere can get them too.
+
+These guns never reach enemies: guns that run on energy cells, guns whose `damage_pct` is so low that they do no damage, and guns with `enemy_pool` set to `none`.
+
+### How attachments work
+
+An enemy's gun has at most 2 vanilla attachments. The Long Night lists every combination that fits and picks from the list. Three fields decide what fits:
+
+| Field | What to write | If left out |
+|---|---|---|
+| `slots` | The open slots, such as `new[] { "Rail", "Barrel" }` | All six kinds are open |
+| `parts` | Accept only these attachments, such as `new[] { "rds", "silencer" }` | Depends on whether the attachment is limited to certain guns |
+| `fits_as` | Treat it as this vanilla gun, such as `"smg"` | No attachment limited to certain guns fits |
+
+Some vanilla attachments only fit certain guns. The Guardian Stock, for example, only fits the Peacemaker and the Rampart, and every vanilla magazine is limited. With `{ "fits_as", "smg" }` your gun takes whatever the Peacemaker takes. If you write `parts`, only `parts` counts and `fits_as` is ignored.
+
+List only attachments your gun can really take. When an enemy leaves the gun behind, the attachments are fitted again into the slots you made. If a slot refuses one, that attachment is gone.
+
+The attachment IDs are in [Reference: pool_base](#reference-pool-base).
+
+## Make numbers follow The Long Night's settings
+
+For fixed numbers, `register_gun` is enough and you can skip this section.
+
+The Long Night keeps its balance numbers in one set of settings, each with a name. `GunLowTierDamagePct`, for example, is the damage percentage of low-end vanilla guns, now 90. Say you made a zip gun and want it to always have the same penalty as low-end vanilla guns:
+
+| How you write it | Now | If The Long Night later changes 90 to 80 |
+|---|---|---|
+| Write 90 in `register_gun` | 90 | Still 90 until you change it and release an update |
+| Read the setting in `register_with_config` | 90 | Becomes 80 by itself |
+
+`register_with_config` takes a function. The Long Night calls it whenever it works out gun numbers and hands it two things: `read` reads a setting, `add` registers a gun.
+
+```csharp
+var withConfig = ModHelper.Lookup<Action<string, Action<Func<string, object>, Action<string, Row>>>>("nightrun", "register_with_config");
+if (withConfig == null) return;
+withConfig("yourmod", (read, add) =>
+{
+    int pct = (int)read("GunLowTierDamagePct");                                      // Read The Long Night's current number: 90
+    add("yourmod.zipgun", new Row { { "source", "yourmod" }, { "damage_pct", pct } });    // Register with that number
+});
+```
+
+`add` works exactly like `register_gun` and takes the same fields. This zip gun is 10mm. If the tooltip shows 35 damage (90% of 38, rounded up), it worked.
+
+Inside this function:
+
+- Register only with `add`. Calls to `register_gun` are refused.
+- Do not call `gun_stats`. The gun numbers are not finished yet, so you would not get the final ones.
+- Do nothing else. It is called many times.
+
+Settings you are likely to use:
+
+| Name | Now | What it is |
+|---|---|---|
+| `GunLowTierDamagePct` | 90 | Damage percentage of low-end vanilla guns |
+| `Damage22`, `Damage10`, `Damage45`, `Damage762` | 28, 38, 40, 50 | Damage per round of these calibers |
+| `ShotgunPelletDamage` | 15 | Damage of each 12 gauge pellet |
+| `CellPerShot` | 12 | Energy each shot takes from an energy cell |
+| `OwnGuns` | `true` | Whether the player has "Long Night guns" turned on. It is a bool, so write `(bool)read("OwnGuns")` |
+
+If the name is wrong, `read` returns `null`. Casting that to `int` fails, and none of the guns this function registers count.
+
+## How it works: from vanilla stats to Night Run numbers
+
+One gun from start to finish: `yourmod.rifle`, a rifle, caliber 762, Firepower 90, Accuracy 70, Recoil Control 60, Reliability 90, Ergonomics 50, Style 40, registered with `damage_pct` 110, no attachments.
+
+**Step 1: read the gun's current stats.** Condition and attachments are included. With a Red Dot Sight, Accuracy goes from 70 to 97, and everything below uses 97.
+
+**Step 2: apply the class.** Each class is good at some stats and bad at others. First multiply by the percentages in this table:
+
+| Class | Firepower | Accuracy | Recoil Control | Reliability | Ergonomics | Style |
+|---|---|---|---|---|---|---|
+| Pistol | 50% | 100% | 50% | 100% | 150% | 150% |
+| SMG | 150% | 50% | 75% | 100% | 125% | 75% |
+| Shotgun | 125% | Unchanged | Unchanged | 125% | 75% | 75% |
+| Rifle | 100% | 150% | 125% | 100% | 75% | 75% |
+| Sniper rifle | 75% | 150% | Unchanged | 75% | 75% | 125% |
+| Machine gun | 150% | 50% | 125% | 75% | 50% | 125% |
+
+**Step 3: turn them into Night Run numbers.** "Adjusted" means after step 2.
+
+| Number | How it is worked out | This gun |
+|---|---|---|
+| Damage per round | Caliber damage × `damage_pct` | 50 × 110% = 55 |
+| Shots per use | SMGs start at 4, the rest at 1. Adjusted firepower gives 1 more at 35, 84, 147, 224 and so on | 90 is past 35 and 84, 1 + 2 = 3 shots |
+| Hit chance at the optimal range | Starts at 55%. Adjusted accuracy gives 4% more at 8, 17, 27, 38, 50, 63, 77, 92, 108 and so on | 70 × 150% = 105, eight steps, 55 + 32 = 87% |
+| Optimal range | The caliber's range; pistols -1, sniper rifles +5, other classes made one-handed -1 | 8 tiles |
+| Losing accuracy during a burst | Each round adds the caliber's recoil, and part of it is removed before the next: 10% + adjusted recoil control × 0.5% | Each round adds 48 and 47.5% is removed. At the optimal range, round 2 has -25 to hit and round 3 has -38 |
+| Jams | 0.2% for each point of adjusted reliability below 70 | 90, never jams |
+| Free aims | Adjusted ergonomics of 70, 85 and 100 each give one more aim per turn that costs no AP | 50 × 75% = 37, none |
+| Reload | 2 AP, or 1 with adjusted ergonomics of 70. Machine guns always 3 | 2 AP |
+| Crits | 4% for every 10 points of Style above the target's Composure, times the percentage in the Style column. A crit does double damage | Against Composure 10: 30 above, 12% × 75% = 9% |
+| Magazine | No magazine fitted, no `magazine` registered | 4 + 90 ÷ 10 = 13 rounds |
+
+Some rules only matter for some guns:
+
+- **When only 1 shot is fired**, half again as much recoil is removed, up to 90%. In a burst at least 5% is removed, at most 90%.
+- **With a magazine of 24 or more**, saving 1 AP on reloads takes more ergonomics: 75 for 24 rounds, 80 for 36, and 5 more for every further 12. If adjusted ergonomics is too low, reloading costs 3 AP: below 45 for 24 rounds, below 50 for 36, and 5 more for every further 12.
+- **When a pistol's adjusted ergonomics reaches 115**, one reload per turn costs no AP, and one more for every 15 points above.
+- **Accuracy above 50** makes it harder for nearby enemies to dodge your bullets; below 50 makes it easier. This uses the number on the gun, not the adjusted one.
+- **Crit chance is capped** at 50%, 70% for pistols, 60% for sniper rifles and machine guns.
+- **Every round wears the gun's condition a little**, more with low Reliability and Repairability. With Reliability below 35, a jam also throws out a few rounds.
+- **The firepower an underbarrel grenade launcher adds** does not count on a Night Run.
+
+### How distance affects hit chance
+
+At the optimal range, hit chance is the number worked out above. Closer in, half the distance roughly doubles it, up to 100%, but people who are very close dodge some bullets. Farther out, it depends on the falloff of the caliber:
+
+| Falloff | Hit chance left at 1.25 times the optimal range | Hit chance left at 2 times the optimal range |
+|---|---|---|
+| 0 | 80% | 50% |
+| 3 | 77% | 45% |
+| 6 | 75% | 41% |
+| 8 | 73% | 38% |
+
+The rifle in the example has optimal range 8 and falloff 3: 87% at 8 tiles, 87% × 77% = 67% at 10 tiles, 39% at 16 tiles. The "Gun Stats" panel has a curve with the hit chance at every tile.
+
+The formula is hit chance × (optimal range ÷ distance) to the power k, where k is 1 plus falloff ÷ 20.
+
+### Shotguns
+
+- One blast has 7 pellets, 1 more when adjusted firepower reaches 35, 84, 147 and so on. Each pellet that hits does damage.
+- Accuracy sets how wide the pellets spread: 60 degrees up to 30, 2 degrees narrower for every 5 points above, 16 degrees at the narrowest.
+- 12 gauge does 15 per pellet and flies at most 4.5 tiles. With any other caliber in the `shotgun` class, each pellet does the caliber's damage per round and flies half a tile past the optimal range.
+- With `gun_class` set to `shotgun`, every pellet counts as a full round. In a 50-damage caliber, 9 pellets that all hit do 450, so you will usually want a lower `damage_pct`.
+
+### Sniper rifles
+
+- They fire 1 shot at a time, and firepower adds none. With adjusted firepower below 60 (below 80 on the gun) the rifle is bolt-action: working the bolt after each shot costs 1 AP.
+- Each point of hit chance past 100% adds 4% damage, aimed or not. For the other classes it is 1% per point and only after aiming; SMGs get none.
+
+### Recoil cells
+
+Shotguns and sniper rifles do not lose accuracy as they fire. They use recoil cells:
+
+- Capacity: 1 plus Recoil Control ÷ 10, rounded down, at least 1. This uses the number on the gun, not the adjusted one.
+- Cells filled by a shot depend on recoil per round: 18 or less fills 1, 19 to 42 fills 2, 43 or more fills 3. A gun with several barrels fills that much per barrel fired.
+- When they do not fit, the shooter is pushed back 1 tile, loses the AP left this turn, and the cells empty. The shot itself still goes off.
+- Each AP not spent on firing clears 1 cell. Entering the next room clears them all.
+- Enemies follow the same rules, except that they clear 1 cell in a turn when they fire and 3 when they do not.
+
+For example, a 12 gauge shotgun with Recoil Control 30 and 22 recoil per round has 4 cells and fills 2 per shot. Two shots in a row are fine; the third pushes you back.
+
+### Large guns
+
+Holding one makes you easier to detect. Two-handed SMGs, rifles, sniper rifles and machine guns are large, and so is anything with `nightrun.gun_long`, or 7 or more tiles long in the backpack and not set as a pistol. Any other gun is large when its vanilla size plus its number of external attachments is more than 14.
+
+## How it works: which one wins
+
+The same thing can be written in several places. Go left to right; the first one present is used.
+
+| What is decided | Order |
+|---|---|
+| Class | 12 gauge and 40mm are fixed → registered `gun_class` → tag `nightrun.gun_class` → registered with `layer` set to `fallback`, and The Long Night's own class table → length |
+| One-handed | Registered `one_hand` → tag `nightrun.gun_one_hand` → `fallback` entries and The Long Night's class table → what the class normally needs |
+| Caliber numbers | Built-in numbers → `caliber_as` on the gun → the five numbers on the gun → `caliber_as` on the ammo → the five numbers on the ammo → 10mm |
+| Magazine size | Barrel count on guns with several barrels → the cell on guns that run on cells → the larger of the fitted magazine and the registered `magazine` → the registered `magazine` with nothing fitted → class and caliber |
+| Damage, AP, modes and the other fields | Registered → registered as `fallback` → the class |
+
+- **The Long Night's own class table**: The Long Night already lists classes, gun by gun, for more than ten published gun mods. Yours may be among them. If you do not like the entry, write a tag or register the gun; both win over the table.
+- **Length**: a gun 7 tiles or longer in the inventory, or with `nightrun.gun_long`, is a rifle; the rest are pistols. Only the gun itself counts, not its attachments.
+- **The three vanilla SMGs** ignore the class tag and only listen to registering.
+
+When several mods register the same gun, their fields are combined. If two write the same field, the mod whose ID sorts later wins, and the log has a line about it. The Long Night's own entries come first, so anyone can override them. Within one mod, `register_with_config` overrides `register_gun`.
+
+With `layer` set to `"fallback"`, your entry ranks below item tags. It suits numbers for someone else's gun: if the author adds tags, the author wins.
+
+When the player turns your mod off in the game, the guns you registered are withdrawn; turning it on brings them back. The numbers for a room are fixed on entering it and do not change halfway.
+
+## Reference: tags
+
+Write them with `item.ModifyTag` in the function that creates the item. Tags are saved with the item. Without The Long Night they do nothing and cause no errors.
+
+### On guns
+
+| Tag | Type | If left out | What it does |
+|---|---|---|---|
+| `nightrun.gun_class` | String: `pistol`, `smg`, `shotgun`, `rifle`, `sniper`, `mg` | The Long Night's class table, then length | The class. An unknown word counts as not written and is logged |
+| `nightrun.gun_long` | Just `Enable()` | Depends on length | Two-handed and a large gun; a rifle if it has no class |
+| `nightrun.gun_one_hand` | Just `Enable()` | Depends on the class | One-handed. Does nothing together with `gun_long` |
+| `nightrun.gun_fx` | String: `last_round`, `calibrate` | No effect | `last_round`: the last round of a magazine that was full always crits if it hits; does nothing on shotguns. `calibrate`: after a Single shot hits someone, further Single shots at the same person ignore crate cover |
+| `nightrun.gun_revolver_feed` | Just `Enable()` | Clearing a jam costs AP | Revolver feed: a jam is a dud, and only that round is lost. From 0.3.2 |
+| `nightrun.gun_barrels` | Integer 2 to 4 | No separate barrels | Shotguns only. Holds one shell per barrel, fires Single or All, and a jam is a dud in that barrel only. Other values are ignored and logged. From 0.3.3 |
+| `nightrun.gun_heavy` | Just `Enable()` | Nothing | Heavy gun. Does nothing yet; reserved for a later version |
+
+AP with `gun_barrels`: one barrel costs 2, another barrel in the same turn costs 1. All barrels cost 2, plus 1 stamina per barrel. One reload fills at most 2 barrels.
+
+### On ammo
+
+The first six also work on a gun, for that gun only.
+
+| Tag | Type | If left out | What it does |
+|---|---|---|---|
+| `nightrun.caliber_as` | Integer: 22, 10, 45, 12, 762, 556, 50 | The five below are read | Use the numbers of this built-in caliber. The five numbers on the same item are then ignored |
+| `nightrun.caliber_damage` | Number, decimals allowed | The four below are not read | Damage per round in units of 10: 4 is 40, 5.2 is 52. Negative counts as 0 |
+| `nightrun.caliber_noise` | Integer | 2 | Gunshot noise: 0 is silent, 1 carries 3 tiles, 2 and 3 carry 6 tiles, 4 and up fills the room. A suppressor takes off 1 |
+| `nightrun.caliber_range` | Integer, at least 1 | 5 | Optimal range in tiles: at this distance, hit chance is the hit chance of the gun. Below 1 counts as 1 |
+| `nightrun.caliber_falloff` | Integer | 6 | Falloff, see [How distance affects hit chance](#how-distance-affects-hit-chance). Negative counts as 0 |
+| `nightrun.caliber_recoil` | Integer | 18 | Recoil added per round. 0 and negative count as 18 |
+| `nightrun.rounds_per_item` | Integer 1 to 999 | Depends on the caliber | Rounds in one ammo item. Ammo only. Out of range counts as not written |
+
+### On magazine attachments
+
+| Tag | Type | If left out | What it does |
+|---|---|---|---|
+| `nightrun.mag_capacity` | Integer 1 to 999 | See [Set magazine capacity](#set-magazine-capacity) | Rounds this magazine holds. Out of range counts as not written |
+
+## Reference: calibers
+
+These numbers change with The Long Night's balance. The tooltip in the game is always right.
+
+### Built-in calibers
+
+| Number | Caliber | Damage per round | Noise | Optimal range | Falloff | Recoil per round |
+|---|---|---|---|---|---|---|
+| 22 | .22 | 28 | 1 | 4 | 8 | 10 |
+| 10 | 10mm | 38 | 2 | 5 | 6 | 18 |
+| 45 | .45 | 40 | 2 | 5 | 6 | 22 |
+| 12 | 12 gauge | 15 per pellet | 4 | Pellets fly at most 4.5 tiles | Does not apply | 22 |
+| 762 | Full-power 7.62mm rifle | 50 | 3 | 8 | 3 | 48 |
+| 556 | 5.56×45 | 46 | 3 | 8 | 3 | 32 |
+| 545 | 5.45×39 | 44 | 3 | 8 | 3 | 29 |
+| 739 | 7.62×39 | 50 | 3 | 6 | 5 | 42 |
+| 939 | 9×39 subsonic | 44 | 2 | 4 | 7 | 36 |
+| 50 | .50 heavy | 80 | 4 | 10 | 2 | 45 |
+| 5728 | Small-caliber SMG | 28 | 2 | 7 | 4 | 14 |
+| 12733 | Magnum | 50 | 3 | 5 | 6 | 30 |
+| 7301 | Energy, runs on energy cells | 34 | 2 | 5 | 6 | 10 |
+| 990001 | Energy, uses ammo | 34 | 2 | 5 | 6 | 10 |
+| 40 | 40mm grenade | See below | 4 | 8 tiles at most | Does not apply | Does not apply |
+
+**Grenades**: high explosive covers 5×5 tiles: 90 in the center, 60 in the ring next to it, 30 in the outer ring. It does not go through walls, and people who dodge take half. Airburst covers 3×3 tiles with 80 on all nine; it cannot be dodged and cover does not stop it. The farther away, the more the landing point scatters. Both hurt friend and foe.
+
+The vanilla 25mm grenade is for the underbarrel grenade launcher and cannot be used as a gun's ammo.
+
+### Numbers that copy a built-in caliber
+
+Published mods use these numbers. They take the values of the caliber on the right, but the ammo still only fits guns with the same number.
+
+| Number | Copies |
+|---|---|
+| 8, 9, 101, 102, 918, 919, 921, 76225 | 10mm |
+| 220 | .22 |
+| 1143, 114323 | .45 |
+| 57, 4630 | Small-caliber SMG, 5728 |
+| 933 | Magnum, 12733 |
+| 103, 55645 | 5.56×45 |
+| 54539 | 5.45×39 |
+| 76239 | 7.62×39 |
+| 12755 | 9×39 |
+| 308, 76251, 76254 | 762 |
+| 4 | 12 gauge, and the gun is a shotgun |
+| 4046 | 40mm grenade |
+
+### Ammo and armor
+
+Each round the player fires leaves 1 casing, and 10 casings make one bundle of used casings. The player can take them back to the store to clean and reload.
+
+- **Armor penetration**: the percentage of the armor's protection that is ignored.
+- **Shred**: how much armor durability each hit takes off.
+
+| Caliber | Rounds per item | Used casings | Penetration | Shred |
+|---|---|---|---|---|
+| .22 | 20 | .22 | 0 | 2 |
+| 10mm, small-caliber SMG | 15 | 10mm | 0 | 4 |
+| .45, Magnum | 12 | .45 | 5% | 5 |
+| 12 gauge | 8 | 12 gauge | 0 | 1 per pellet |
+| 762 | 10 | 7.62mm | 10% | 10 |
+| 556, 545, 739, 939 | 10 | 7.62mm | 10% | 8 |
+| .50 heavy | 5 | 10mm | 10% | 15 |
+| 40mm grenade | 2 | None | 0 | 10 |
+| No numbers, your own numbers, 990001 | 15 | 10mm | 0 | 4 |
+
+With `caliber_as`, use the row it points to. You cannot write your own penetration or shred.
+
+The class of the gun and the ammo type add to these:
+
+| Which | Penetration | Shred |
+|---|---|---|
+| Rifle | +5% | × 1.5 |
+| Sniper rifle | +10% | × 2 |
+| Armor-piercing ammo | +50%, or +60% for shotguns and 12 gauge | × 3 |
+
+For example, a rifle firing armor-piercing 762: penetration 10% + 5% + 50% = 65%, shred 10 × 1.5 × 3 = 45.
+
+### Rounds with no magazine fitted
+
+If you registered `magazine`, that is the number.
+
+| Gun | Rounds |
+|---|---|
+| SMG | 10 |
+| Shotgun | 6 |
+| Machine gun | 30 |
+| Others, caliber 22 or 45 | 6 |
+| Others, caliber 10 | 5 |
+| Others, any other caliber | 4 plus firepower ÷ 10 |
+
+Vanilla magazines hold what their description says: 12, 24 and 48 for .22; 9, 14 and 19 for 10mm; 20, 35 and 150 for SMGs. The Long Night's 7.62mm magazines hold 20, 30 and 40, its machine gun drum 50 and its belt box 100.
+
+## Reference: register_gun
+
+Registers the Night Run numbers of one gun by item ID.
+
+```csharp
+register_gun(string itemId, Dictionary<string, object> fields)
+```
+
+| Parameter | What to write |
+|---|---|
+| `itemId` | The item ID. Your own gun, a gun from another mod or a vanilla gun |
+| `fields` | The fields to change. The type must be `Dictionary<string, object>` |
+
+- **Where to call it**: `ModHook.OnModItemDirectoryInit`. Load order between mods does not matter. Registrations are refused while the player is in a room.
+- **Registering twice**: for the same mod and gun, the last call counts and every field of the earlier one is dropped. If one call sets `layer` to `fallback` and the other does not, both are kept.
+- **A bad field**: only that field is dropped, the rest still count, and the reason is logged.
+- **Numbers**: write integers; decimals are refused. Below the minimum is refused; above the maximum counts as the maximum.
+- **True or false**: write `true` or `false`; 0 and 1 are refused.
+
+`gun_fields` lists these fields from code. It returns field name → description, in Chinese.
+
+### Who registered it
+
+| Field | Type | If left out | What it does |
+|---|---|---|---|
+| `source` | String | Required; the whole call is refused without it | Your mod ID, the same as in `manifest.xml`. If it is wrong and the player turns your mod off, the entries stay until the game restarts |
+| `source_name` | String | `source` is shown | What the "Gun Stats" panel shows after "From:" |
+| `show_source` | Bool | true | Whether the panel shows "From:" |
+| `layer` | `"main"` or `"fallback"` | `"main"` | `"fallback"` ranks below item tags |
+
+### Class and damage
+
+| Field | Type | If left out | What it does |
+|---|---|---|---|
+| `gun_class` | String, one of the six classes | Depends on the tag | The class. Refused on 12 gauge and 40mm guns |
+| `one_hand` | Bool | Depends on tag and class | true is one-handed, false is two-handed. On guns 7 tiles or longer, true still means two-handed, except for pistols |
+| `damage_pct` | Integer 0 to 10000 | 100 | Percentage of damage per round. Applies to each pellet of a shotgun and to the blast of a grenade launcher |
+| `damage_pct_shells` | Bool | true | Whether `damage_pct` also applies to 12 gauge slugs and point-blank shots. Write it in the same call as `damage_pct` |
+| `overflow_pct` | Integer 0 to 10000 | Sniper rifle 4, SMG 0, others 1 | Extra damage percentage for each point of hit chance past 100% |
+| `overflow_unaimed` | Bool | true for sniper rifles, false for others | Whether hit chance past 100% counts without aiming |
+| `suppresses` | Bool | false for pistols, true for others | Whether enemies hit or grazed by a burst are suppressed and move fewer tiles next turn. true does nothing on a gun without Single |
+
+### Firing
+
+| Field | Type | If left out | What it does |
+|---|---|---|---|
+| `modes` | Array of strings | Depends on the class | The fire modes, see [Change the fire modes](#change-the-fire-modes). The type is `string[]` |
+| `shot_ap` | Integer 1 to 99 | Pistol 1, others 2 | AP for one Burst, Sweep, 3-Round Burst or Suppression. Ignored by grenade launchers |
+| `single_ap` | Integer 1 to 99 | Pistol and rifle 1, others 2 | AP for Single, and for guns that only fire 1 shot at a time. Ignored by grenade launchers |
+| `shots_base` | Integer 1 to 999 | SMG 4, others 1 | Shots per use at firepower 0. Refused on shotguns and grenade launchers |
+| `shot_cap` | Integer 1 to 999 | No limit | Most shots per use |
+| `bolt_ap` | Integer 0 to 99 | Bolt-action sniper rifles 1, others 0 | AP to work the bolt after each shot. 0 means no bolt. Ignored by sniper rifles that hold only 1 round |
+
+If a mode you wrote has `ap` in its definition, it uses that and ignores `shot_ap` and `single_ap`.
+
+### Magazine, reloading and condition
+
+| Field | Type | If left out | What it does |
+|---|---|---|---|
+| `magazine` | Integer 1 to 999 | Depends on class and caliber | Rounds with no magazine attachment. With one fitted, the larger of the two is used |
+| `reload_ap` | Integer 0 to 99 | Depends on ergonomics | Fixed AP for reloading; ergonomics and magazine size no longer matter |
+| `cells` | Bool | true for caliber 7301, false for others | The magazine is an energy cell. You have to make the magazine slot accept cells yourself |
+| `cell_per_shot` | Integer 1 to 10000 | 12, or 10 with an Energy Cell (Mk. II) | Energy used per shot |
+| `care_pct` | Integer 0 to 10000 | 100 | Percentage of the condition lost by firing. 0 loses none, 200 loses twice as much |
+
+### Enemies
+
+| Field | Type | If left out | What it does |
+|---|---|---|---|
+| `pool_base` | Dictionary, see the next section | Enemies carry it with no attachments | Base stats of the copy enemies carry. Enemies only fit attachments when you write it |
+| `enemy_pool` | `"all"`, `"cartel"`, `"none"` | `"all"` | Who can carry it: everyone, only the cartel, nobody |
+| `name_key` | String | The item's own name | What the gun is called in enemy hands: a key in your own localization table |
+
+The Long Night sets some numbers of Lin's `testgun` and `lin_l9` itself: `magazine` does nothing on either, and `damage_pct` does nothing on `testgun` in 10mm.
+
+## Reference: pool_base
+
+`pool_base` is a `Dictionary<string, object>`. If `caliber` or `stats` is missing or wrong, the whole `pool_base` is refused.
+
+| Field | Type | If left out | What it does |
+|---|---|---|---|
+| `caliber` | Integer | Required | The caliber. Only numbers listed in [Reference: calibers](#reference-calibers); a new caliber of your own is refused |
+| `stats` | Array of 6 integers | Required | Firepower, accuracy, recoil control, reliability, ergonomics, style, in that order. This is not the order of `InitGun` |
+| `slots` | Array of strings | All open | The open slots: `Stock`, `Rail`, `Barrel`, `Magazine`, `Under` (underbarrel), `Special`. Upper and lower case matter. An empty array fits nothing |
+| `parts` | Array of strings | Depends on the limits of the attachment | Accept only these, by the IDs below. Their slot must be open too. An empty array fits nothing |
+| `fits_as` | String | The ID of your gun | For attachments limited to certain guns, treat yours as this vanilla gun. Ignored if you write `parts` |
+
+A wrong entry in `slots` or `parts` only drops that entry.
+
+`InitGun` takes firepower, style, reliability, recoil control, ergonomics, accuracy. Reorder them when you copy.
+
+Attachment IDs. Where "Only fits" is empty, any gun can take it:
+
+| Slot | ID | Attachment | Only fits |
+|---|---|---|---|
+| `Rail` | `rds` | Red Dot Sight | |
+| `Rail` | `rds_makeshift` | Makeshift Red Dot Sight | |
+| `Rail` | `scope_variable` | 1-8x Variable Scope | |
+| `Rail` | `scope_compact` | Compact Scope | |
+| `Rail` | `sight_ar_reflex` | HIVEMIND AR Reflex Sight | |
+| `Barrel` | `silencer` | Suppressor | |
+| `Barrel` | `silencer2` | Night Owl Suppressor | |
+| `Barrel` | `silencer_makeshift` | Makeshift Suppressor | |
+| `Barrel` | `compensator` | Compensator | |
+| `Magazine` | `mag_10mm`, `mag_10mm_high`, `mag_10mm_ext` | 10mm Magazine, High Capacity, Extended | `heavy_handmade_pistol`, `glock_receiver` |
+| `Magazine` | `mag_22`, `mag_22_high`, `mag_22_ext` | .22 Magazine, High Capacity, Extended | `printed_gun`, `handmade_pistol`, `stinger_smg` |
+| `Magazine` | `mag_10mm_smg`, `mag_10mm_smg_high`, `mag_10mm_smg_box` | 10mm SMG Magazine, High Capacity, Box | `smg`, `decker_smg` |
+| `Under` | `laser` | Laser Sight | |
+| `Under` | `laser2` | Target Acquisition Device | |
+| `Under` | `laser_toy` | Toy Laser Pointer | |
+| `Under` | `bipod` | Bipod | `smg`, `decker_smg`, `stinger_smg` |
+| `Under` | `gl` | Underbarrel 25mm Grenade Launcher | `smg` |
+| `Under` | `grip`, `grip_express` | Foregrip, Express Foregrip | `smg`, `shotgun`, `double_barrel_shotgun`, `decker_smg`, `stinger_smg` |
+| `Stock` | `stock`, `short_stock` | Guardian Stock, Buckler Stock | `smg`, `shotgun` |
+| `Stock` | `double_barrel_stock`, `double_barrel_pistol_grip` | Double Barrel Stock, Double Barrel Pistol Grip | `double_barrel_shotgun` |
+| `Special` | `internal_springs`, `internal_springs_improved` | High Durability Internal Springs, Improved Internal Springs; only one of the two fits at a time | |
+| `Special` | `trigger_group` | Tuned Trigger Group | |
+| `Special` | `match_barrel` | Match Grade Barrel | |
+| `Special` | `pistol_switch` | Pistol Auto Sear | `printed_gun`, `handmade_pistol`, `heavy_handmade_pistol`, `glock_receiver` |
+| `Special` | `ammo_display` | Ammo Display | |
+| `Special` | `grip_gel` | Tactile Memory Grip Gel | |
+
+The IDs under "Only fits" are the ones you can write in `fits_as`: `printed_gun` Liberator, `handmade_pistol` Nestfire Compact, `heavy_handmade_pistol` Ironcraft 10, `glock_receiver` Sentinel Mk. III, `smg` Peacemaker, `shotgun` Rampart, `double_barrel_shotgun` Double Barrel Shotgun, `decker_smg` Decker Heavy SMG, `stinger_smg` Stinger SMG.
+
+Enemies do not fit attachments made by mods.
+
+## Reference: register_with_config
+
+Registers a function that works out gun numbers from The Long Night's settings.
+
+```csharp
+register_with_config(string source, Action<Func<string, object>, Action<string, Dictionary<string, object>>> callback)
+```
+
+| Parameter | What to write |
+|---|---|
+| `source` | Your mod ID |
+| `callback` | Your function. The first parameter, `read(name)`, returns a setting, or `null` if there is none by that name; the second, `add(itemId, fields)`, registers a gun |
+
+- **Registering twice**: a mod has one such function, and the last one replaces the earlier. Put all your guns in the same function.
+- **`source` inside `add`**: optional. If you write it, it must match the one outside, or the whole call is refused.
+- **If the function fails**: none of the guns it registers count this time, and it is logged. Guns registered with `register_gun` are not affected.
+- **To just read a number**: use `read_config`, see [Queries and Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md).
+
+## Troubleshooting
+
+The Long Night writes the reason in `%USERPROFILE%\AppData\LocalLow\Questing Goose Studio\Probably Stolen\ModData\nightrun\probe_latest.txt`. Open it in Notepad and search for `登记枪` (register gun) and for your item ID. The log is in Chinese; the table gives each line with its meaning. `枪` stands for the item ID and `栏` for the field name.
+
+When registering:
+
+| Log line | Why | What to do |
+|---|---|---|
+| `[登记枪] 枪 的 栏：给的是 XX，没有这一栏，不收` (no such field, refused) | The field name is misspelled | Compare it with the tables above. The other fields still count |
+| `[登记枪] 枪 的 栏：给的是 1.5，要整数` (needs an integer) | You wrote a decimal or text | Write an integer |
+| `[登记枪] 枪 的 栏：给的是 0，至少 1` (at least 1) | Below the minimum, so the field is refused | Stay within the range in the table |
+| `[登记枪] 枪 的 栏：给的是 200，最多 99，照 99 算` (at most 99, counted as 99) | Above the maximum | Stay within the range in the table |
+| `[登记枪] 枪 的 栏：给的是 1，要 true 或 false` (needs true or false) | You wrote a number for a bool | Write `true` or `false` |
+| `[登记枪] 枪 的 gun_class：给的是 "riffle"，只收 pistol、smg、shotgun、rifle、sniper、mg` (only these are accepted) | The word is misspelled | Use one from the list |
+| `[登记枪] 枪 的 source：缺了或和登回调时的不一样，整行不收` (source missing or different, whole call refused) | There is no `source`, or the one in `add` differs from `register_with_config` | Write your mod ID |
+| `[登记枪] 枪 的 source：nightrun 是长夜自己的名字，不收` (nightrun is The Long Night's own name, refused) | `source` is set to `nightrun` | Write your own mod ID |
+| `[登记枪] 缺物品 id 或栏目表，不收` (item ID or fields missing, refused) | The item ID is empty or the dictionary is `null` | Pass both |
+| `[登记枪] 枪：打着仗不能登记，不收` (cannot register during a run, refused) | Too late, the player is already in a room | Move it to `ModHook.OnModItemDirectoryInit` |
+| `[登记枪] 枪 的 modes：给的是 …，要字符串数组` (needs an array of strings) | You passed a `List<string>` | Write `new[] { "Single" }` |
+| `[登记枪] 枪 的 modes：没有登过射击模式 XX，这把枪上没有这一档` (mode not registered, the gun does not have it) | The mode name is misspelled, the case is wrong, or registering the mode failed | Use the table in [Change the fire modes](#change-the-fire-modes) |
+| `[登记枪] 枪 的 modes：XX 每发扣 3 颗，弹匣只有 2，这把枪上没有这一档` (spends 3 rounds per shot, the magazine holds 2) | Each shot of the mode needs more rounds than the magazine holds | Raise `magazine` or lower `rounds` in the mode |
+| `[登记枪] 枪 的 suppresses：modes 里没有 Single，不能选单发的枪不算主动压制，这一栏不起作用` (no Single in modes, so this field does nothing) | A gun without Single cannot suppress | Add `Single` to `modes` or remove `suppresses` |
+| `[登记枪] 枪 的 gun_class：12 号口径一律霰弹枪、榴弹发射器不分类别，不收` (12 gauge is always a shotgun, grenade launchers have no class, refused) | These two calibers cannot change class | Remove `gun_class` or change the caliber |
+| `[登记枪] 枪 的 shots_base：霰弹枪、榴弹发射器一次一枪，不收` (they fire once per use, refused) | They only fire once per use | Remove `shots_base` |
+| `[登记枪] 枪 的 栏：别的模组 盖掉了 yourmod 登的` (another mod overrode yours) | Another mod wrote the same field and its value is used | Not an error. If both of you need it, talk to that author |
+| `[登记枪] 枪 登记了，物品目录里没认出这把枪（没有这件物品，或者它没有原版的枪那几个标签）` (registered, but no such gun was recognized) | The item ID is wrong or the gun is incomplete | Check [How The Long Night recognizes your guns and ammo](#how-the-long-night-recognizes-your-guns-and-ammo) |
+
+When letting enemies carry the gun:
+
+| Log line | Why | What to do |
+|---|---|---|
+| `[登记枪] 枪 的 pool_base：给的是 …，要 caliber（整数）和 stats（6 个整数）` (needs caliber, an integer, and stats, 6 integers) | One is missing, or `stats` does not have exactly 6 | Write both; `stats` is an `int[]` |
+| `[登记枪] 枪 的 pool_base：给的是 …，不认识的口径 3080，这把枪没有底子` (unknown caliber, the gun has no pool_base) | You used your own new caliber in `pool_base`, so all of it is refused | Use a built-in caliber with similar numbers, such as 762 |
+| `[登记枪] 枪 的 pool_base：给的是 …，不认识的槽 rail，丢掉` (unknown slot, dropped) | The slot name is wrong; case matters | Write `Rail` |
+| `[登记枪] 枪 的 pool_base：给的是 …，不认识的配件 XX，丢掉` (unknown attachment, dropped) | The attachment ID is wrong, or it comes from a mod | Use the table in [Reference: pool_base](#reference-pool-base) |
+| `[登记枪] 枪 登了底子，物品目录里没有这件，敌人不拿它` (has pool_base but no such item, enemies do not carry it) | There is no item with the ID you registered | Make the ID in `dir.Add` and here the same |
+| `[登记枪] 枪：登成了敌人打不出的样子，敌人手里照长夜自己的造` (enemies could not fire it, so they use The Long Night's own version) | You changed a vanilla gun that some enemies always carry so that it runs on cells or does no damage | Nothing to fix. Enemies keep the original |
+| `[登记枪] 枪 的 name_key：字表里没有 XX，写物品自己的名字` (key not found, the item's own name is used) | The key is not in your localization table | Add it to `Localization/zh.csv` and `en.csv` |
+
+When using `register_with_config`:
+
+| Log line | Why | What to do |
+|---|---|---|
+| `[登记枪] yourmod 读的配置 XX 没有` (no such setting) | The setting name is wrong | Check spelling and case |
+| `[登记枪] yourmod 照配置登枪的回调出错，它登的这几行不算：…` (the function failed, its guns do not count) | Your function threw an exception; its name follows | Usually `null` cast to `int`. Fix the setting name first |
+| `[登记枪] 枪：照配置登的回调里只能用传进来的那个登记函数，不收` (use only the function passed in, refused) | You called `register_gun` inside the function | Use `add` instead |
+| `[登记枪] 照配置登枪的回调里又来查枪，这一次照长夜自己登的给` (gun looked up inside the function, answered with The Long Night's own entries) | You called `gun_stats` inside the function | Do not look guns up here |
+| `[登记枪] yourmod 的登记函数过期了，不收 枪` (the add function has expired, refused) | You kept `add` and used it after the function ended | Use it only inside the function |
+
+For tags and calibers, search for `装备` (equipment):
+
+| Log line | Why | What to do |
+|---|---|---|
+| `[装备] 枪 的 nightrun.gun_class 是 "XX"，不认识，按默认分类` (unknown, default class used) | The word is misspelled | Use one from [Reference: tags](#reference-tags) |
+| `[装备] 枪 的 nightrun.gun_barrels 是 5，只认 2 到 4，不起作用` (only 2 to 4, no effect) | Out of range | Write 2 to 4 |
+| `[装备] 枪 的 nightrun.gun_barrels 是 2，这把不是霰弹枪，不起作用` (not a shotgun, no effect) | It only works on shotguns | Add `nightrun.gun_class` set to `shotgun`. Guns with caliber 4 or `caliber_as` 12 also get this line, but there it does work |
+| `[装备] 子弹 带弹药标签但读不出：口径 0 弹种 XX，不算备弹` (caliber or ammo type unreadable, not counted as ammo) | The caliber is outside 1 to 999999, or the ammo type is not one of the four words | See [Ammo](#ammo) |
+| `[装备] 物品 挂的口径数有坏值，已纠正：…` (bad caliber numbers, corrected) | A negative number, or an optimal range below 1 | Fix what the line lists |
+| `[装备] 物品 的 nightrun.caliber_as 是 9，不是能指的口径（22、10、45、12、762、556、50），不认` (not one of the calibers you can copy, ignored) | Only these seven values work | Use one of them |
+| `[装备] 口径 3080 另有 子弹 声明了不一样的数（…），照先见到的（…）` (another ammo item has different numbers for this caliber, the first one seen is used) | Two ammo items give the same caliber different numbers | Make them the same; if the other one is from another mod, change your number |
+
+No error in the log, but something is off:
+
+| What you see | Why |
+|---|---|
+| No "[Night Run]" in the tooltip | The Long Night is not enabled, or the gun is missing a tag |
+| `caliber_range` or `caliber_noise` changes nothing | There is no `caliber_damage`, or you used `SetFloat` |
+| You changed `shot_ap` but the AP cost is the same | The gun fires only 1 shot at a time; change `single_ap` |
+| You wrote `Triple` but there is no 3-Round Burst | The gun cannot fire 3 shots per use; raise firepower or `shots_base` |
+| `one_hand` is `true` but it still takes two hands | The gun is 7 tiles or longer, or has `nightrun.gun_long` |
+| Enemies never carry your gun | Its combat score is outside the range they pick from, see [Who carries it](#who-carries-it) |
+| Without `pool_base`, you changed `InitGun` but enemies still use the old numbers | The Long Night saves what it recognized last time. Quit the game, delete `foreign_gun_cache.txt` next to the log, and start again |
+
+# Melee, Plates and Throwables
+
+Make your melee weapons, armor plates and throwables work on a Night Run. Melee weapons and armor plates are available from The Long Night 0.3.2, throwables from 0.3.3.
+
+**When to use it**: you want players to take your item on a Night Run and swing it, wear it or throw it. None of the three needs registering. A few lines in the item's factory function are enough.
+
+**When not to**: for guns and ammo, see [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md).
+
+**What you get**: point at the item in your store and its tooltip ends with a "[Night Run]" section that lists its Night Run numbers.
+
+| What you make | How The Long Night recognizes it | Where its numbers come from |
+|---|---|---|
+| [Melee weapon](#melee-weapons) | The item type `MELEE_WEAPON` | Base value, size and condition, or tags that set them directly |
+| [Armor plate](#armor-plates) | Vanilla `ArmorHelper.InitArmorPlate` | Vanilla `ArmorHelper.InitArmorItem` |
+| [Throwable](#throwables) | The tag `nightrun.throw` | Tags |
+
+Every factory function below has to be added to the item directory, inside `ModHook.OnModItemDirectoryInit`:
+
+```csharp
+private static void AddItems(ModItemDirectory dir)
+{
+    dir.Add("yourmod.knife", Knife);
+    dir.Add("yourmod.plate", Plate);
+    dir.Add("yourmod.grenade", Grenade);
+}
+```
+
+If you have never made an item, start with [Your First Gun](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Your_First_Gun.md). It covers building, installing and putting one in your store. The examples on this page are in [ItemExamples.cs](https://raw.githubusercontent.com/Eric-szh/nightrun/main/sample_mod/Examples/ItemExamples.cs) in the sample mod.
+
+## Melee weapons
+
+### The shortest example
+
+```csharp
+private static GameItem Knife()
+{
+    GameItem item = ItemDirectory.CreateEmptyItem("yourmod.knife");
+    item.SetSpriteAndShapeFromMod("yourmod", "knife");    // Textures/Items/knife.png, 80×16 pixels, takes 5×1 tiles
+    item.name = ModHelper.GetLocalized("yourmod", "knife_name");
+    item.SetGameItemType("WEAPON");
+    item.SetGameItemType("MELEE_WEAPON");                 // This is what The Long Night looks for
+    item.EnableTag("BLADE_ITEM_TAG");                     // A blade; without this line it is blunt
+    item.SetValue(115);                                   // The price in the store
+    item.unitBaseValue = 115;                             // The Long Night sets the damage from this
+    return item;
+}
+```
+
+**Set both values.** `SetValue` only sets the store price. The Long Night works out damage from `unitBaseValue`. If you leave that out it is 0, and the damage is always the lowest for its kind.
+
+**How to check**: point at it in your store. The tooltip should say "[Night Run] Blade: Damage 32". That is the number for this knife without a condition; the next section shows where it comes from. If the tooltip is cut short, hold Left Shift.
+
+### Where the damage comes from
+
+Take the knife above: a blade, 5×1 tiles, base value 115. Now give it Excellent condition:
+
+```csharp
+var excellent = ItemFeatureList.EquipmentCondition.Excellent;    // Excellent
+item.AddItemFeature(ItemFeatureList.EquipementConditionFeature(excellent));
+```
+
+1. **Kind**: a blade shorter than 7 tiles does 28 to 36 damage.
+2. **Base value**: 45 or less gives the lowest number, 28. 185 or more gives the highest, 36. 115 is exactly halfway, so 32.
+3. **Condition**: Excellent adds 15%, so 32 becomes 37.
+
+A heavy strike with it costs 2 AP and does 37 damage. A light strike costs 1 AP and 1 stamina and does 60%, about 22.
+
+The same value and condition with a different image size:
+
+| Size | What it becomes | No condition | Excellent |
+|---|---|---|---|
+| 5×1 | Blade | 32 | 37 |
+| 7×1 | Blade, Heavy | 43 | 49 |
+| 7×2 | Blade, Heavy, Two-handed | 53 | 61 |
+| 10×1 | Blade, Heavy, Long | 43 | 49 |
+
+### Common recipes
+
+**Set the damage yourself, whatever the value**
+
+```csharp
+item.ModifyTag("nightrun.melee_class", t => t.Enable().SetString("blade"));
+item.ModifyTag("nightrun.melee_damage", t => t.Enable().SetInt(42));
+```
+
+Without a condition, each hit does 42. A condition still multiplies it: Good adds 5%, which makes 44. Mods the player fits to the weapon change it too.
+
+**Add an effect**
+
+```csharp
+item.EnableTag("nightrun.melee_nimble");     // Light
+item.EnableTag("nightrun.melee_silence");    // Whoever it hits cannot call out
+```
+
+This knife gets +5 melee hit, and its light strikes do 80% damage. An enemy it hits who is still standing cannot call for help or warn others in that room.
+
+**A shorter spear**
+
+```csharp
+item.EnableTag("BLADE_ITEM_TAG");
+item.EnableTag("nightrun.melee_long");       // Long
+```
+
+It reaches one tile further even though the image is under 10 tiles long. It cannot reach through a wall.
+
+### Reference: how a weapon is recognized
+
+| What it looks at | Result |
+|---|---|
+| The item type includes `MELEE_WEAPON` and the item is not a gun | It is a melee weapon |
+| It has `nightrun.melee_class` | Blade or blunt, as the tag says |
+| It does not, but has vanilla `BLADE_ITEM_TAG` or `MELEE_SHARP_WEAPON_TAG` | Blade |
+| It has neither | Blunt |
+| A blade 7 tiles long or more | Also Heavy |
+| 7 tiles long or more and at least 2 tiles wide | Also Two-handed |
+| 10 tiles long or more | Also Long |
+
+Length is the larger of width and height, so it does not matter which way you draw it.
+
+### Reference: damage
+
+| Kind | Base value 45 or less | Base value 185 or more |
+|---|---|---|
+| Blade | 28 | 36 |
+| Blade, Heavy | 40 | 45 |
+| Blade, Two-handed | 50 | 55 |
+| Blunt | 20 | 26 |
+| Blunt, Two-handed | 30 | 36 |
+
+Between 45 and 185 the damage scales with the base value and is rounded.
+
+| Condition | Damage | Dodge |
+|---|---|---|
+| New, Excellent | +15% | +5 |
+| Good | +5% | +2 |
+| Fair | −8% | −3 |
+| Poor | −15% | −5 |
+| No condition | No change | No change |
+
+### Reference: blade and blunt
+
+| | Blade | Blunt |
+|---|---|---|
+| On a hit | 30% chance to make the target bleed, except Heavy blades | Pain rises by 2 times the damage; for blades it is 1 time |
+| Whoever it takes down | Goes down bleeding | Is knocked out |
+| Armor piercing: how much of the target's Protection and Efficiency is ignored | 10% | 0% |
+| Tear: how much Durability the target's armor loses per hit | 4 | 8 |
+| Style: the higher, the more often it crits | 25, or 50 when Heavy | 15, or 50 when Two-handed |
+
+- **Style** also gets 20% of the base value. The knife in the example has 25 + 23 = 48.
+- **Dodge**: a melee weapon in hand gives 5 dodge, and 5 more from a base value of 100. With 5 more from Excellent, the knife in the example gives 15.
+- **Drawing it during a Night Run** costs no AP, or 1 AP for a Two-handed weapon.
+
+### Reference: the four traits
+
+| Trait | What it does |
+|---|---|
+| Light | Melee hit +5, dodge +5, light strikes do 80% damage |
+| Heavy | Melee hit −5, dodge −5, armor piercing +25%, tear times 1.5. Adds the Knockback skill: 2 AP and 1 stamina, and a hit pushes the target back one tile, or adds 20 pain if something blocks the way |
+| Two-handed | The other hand cannot hold anything |
+| Long | Reaches one tile further, but not through a wall |
+
+### Reference: melee tags
+
+All of them are optional. The Long Night follows the tags you set and uses the rules above for the rest.
+
+| Tag | Type | If left out | What it does |
+|---|---|---|---|
+| `nightrun.melee_class` | String `"blade"` or `"blunt"` | Follows the vanilla blade tags | Blade or blunt. Any other word counts as left out |
+| `nightrun.melee_damage` | Integer, 1 or more | Follows the base value | Damage per hit, with no upper limit. 0 or a negative number counts as left out |
+| `nightrun.melee_bleed` | Enabled | Follows blade or blunt | 30% chance to make the target bleed |
+| `nightrun.melee_pain` | Enabled | Follows blade or blunt | Pain rises by 2 times the damage |
+| `nightrun.melee_nimble` | Enabled | Off | Light |
+| `nightrun.melee_heavy` | Enabled | Follows the size | Heavy. A blade moves to the Heavy damage row |
+| `nightrun.melee_two_hand` | Enabled | Follows the size | Two-handed. The weapon moves to the Two-handed damage row |
+| `nightrun.melee_long` | Enabled | Follows the size | Long |
+| `nightrun.melee_silence` | Enabled | Off | An enemy it hits who is still standing cannot call for help or warn others in that room |
+
+- **For "Enabled" tags**, write `item.EnableTag("…")`. For tags with a value, write `item.ModifyTag("…", t => t.Enable().SetInt(42))`, and do not leave out `Enable()`.
+- **Tags can add a trait but not remove one.** A blade 7 tiles long is always Heavy. To avoid that, make the image shorter.
+- **Effects such as shock and shoving** belong to a few weapons The Long Night knows. There is no tag for them.
+
+### Reference: mod slots
+
+Like vanilla knives, your weapon opens a mod window when the player double-clicks it in the store.
+
+| Condition | Slots |
+|---|---|
+| Base value 45 or less | 1 |
+| Base value above 45 | 2 |
+| New or Excellent condition | At least 3 |
+| Two-handed | 2 more |
+
+- If double-clicking your item already opens a window of its own, it gets no mod slots.
+- The first time your mod is installed, the slots appear after a short wait in the store.
+
+## Armor plates
+
+A plate goes straight into a Night Run Armor slot, or into The Long Night's Armada EDC Armor Vest. The player can wear only one plate across the two Armor slots.
+
+### The shortest example
+
+```csharp
+private static GameItem Plate()
+{
+    GameItem item = ItemDirectory.CreateEmptyItem("yourmod.plate");
+    item.SetSpriteAndShapeFromMod("yourmod", "plate");    // 48×48 pixels, takes 3×3 tiles
+    item.name = ModHelper.GetLocalized("yourmod", "plate_name");
+    // Durability 100, efficiency 20, mitigation 0, protection 1, resilience 0, accuracy -5, dodge -5
+    ArmorHelper.InitArmorItem(item, 100, 20, 0, 1, 0, -5, -5);
+    ArmorHelper.InitArmorPlate(item);                     // This is what The Long Night looks for
+    item.SetValue(150);
+    return item;
+}
+```
+
+**How to check**: point at it in your store. The tooltip should say "[Night Run] In an Armor slot: Protection 15, Efficiency 30%".
+
+**What it does to a hit**: at full Durability, take a hit of 35. Protection removes 15 and leaves 20. Efficiency removes 30% of that and leaves 14. Those 14 come out of temporary HP: the plate's 10 first, then 4 of the 30 that medium armor adds. Health does not drop.
+
+### Reference: the seven numbers on a Night Run
+
+`InitArmorItem` takes them in this order:
+
+| Position | What it is | On a Night Run |
+|---|---|---|
+| 1 | Durability | Used as is. Every hit lowers it, and Protection and Efficiency shrink with what is left |
+| 2 | Efficiency | Times 1.5, the percentage taken off each hit. 20 becomes 30%. All worn pieces together stop at 75% |
+| 3 | Mitigation | Not used |
+| 4 | Protection | Times 15, a fixed amount taken off each hit. 1 takes off 15 |
+| 5 | Resilience | Not used |
+| 6 | Accuracy modifier | Only negative numbers count. −5 caps the player's hit chance at 95% |
+| 7 | Dodge modifier | Only negative numbers count. With −8, enemies always have at least an 8% chance to hit. It also decides the weight, see below |
+
+The dodge modifiers of all worn pieces add up to a weight tier:
+
+| Total | Tier | What it does |
+|---|---|---|
+| −3 to 0 | Light | No effect |
+| −7 to −4 | Medium | Cannot Sprint, and melee weapons in hand give 5 less dodge. Adds up to 30 more temporary HP in each room |
+| −8 or lower | Heavy | Cannot Sprint or dodge, moves slower and is easier to notice. Cannot be pushed, and takes half pain |
+
+The plate in the example has −5, so it is medium armor on its own.
+
+The Long Night's own plates, for comparison:
+
+| Plate | Durability | Efficiency | Protection | Accuracy | Dodge |
+|---|---|---|---|---|---|
+| Light | 80 | 10 | 0 | −2 | −2 |
+| Standard | 100 | 15 | 0 | −5 | −5 |
+| Special | 125 | 18 | 1 | −2 | −3 |
+| Heavy | 150 | 20 | 3 | −6 | −8 |
+
+### How your plates differ from The Long Night's
+
+- **Temporary HP** is always 10, less when Durability is not full. The Long Night's plates give 10 to 20.
+- **Price** does not drop with Durability.
+- **Repairs** work the same: with a metal ingot in the store, and not during a Night Run.
+- **A vest of your own** does not fit an Armor slot. Only plates do.
+
+## Throwables
+
+### The shortest example
+
+```csharp
+private static GameItem Grenade()
+{
+    GameItem item = ItemDirectory.CreateEmptyItem("yourmod.grenade");
+    item.SetSpriteAndShapeFromMod("yourmod", "grenade");
+    item.name = ModHelper.GetLocalized("yourmod", "grenade_name");
+    item.SetValue(80);
+    item.ModifyTag("nightrun.throw", t => t.Enable().SetString("blast"));      // It explodes
+    item.ModifyTag("nightrun.throw_damage", t => t.Enable().SetInt(75));       // 75 damage where it lands
+    return item;
+}
+```
+
+Only the `nightrun.throw` line is required.
+
+**In play**: the player carries it in the backpack or pockets, double-clicks it, picks a landing tile and throws. Each throw uses up one.
+
+**How to check**: point at it in your store. The tooltip should say "[Night Run] Throw: blast hits the 3×3 area".
+
+### The four effects
+
+| `nightrun.throw` | Effect | May the thrower be in the area? |
+|---|---|---|
+| `"blast"` | Explosion. Full damage on the landing tile, a third less for each ring outward. The whole room hears it | No |
+| `"flash"` | Flash. Stuns everyone in the area. Heard within 6 tiles | No |
+| `"smoke"` | Smoke. Blocks sight but not movement, and makes no sound | Yes |
+| `"noise"` | Lure. Of the people within 3 tiles who hear it and have not noticed the player, the nearest one turns to look | Yes |
+
+- **Blast**: with 60 damage, the landing tile takes 60, the next ring 40 and the ring after that 20. People behind a wall are not hurt. A target may dodge and take half, and armor works as usual.
+- **Flash**: people behind a wall are not affected.
+- **Blast and flash do not pick sides.** Allies in the area are affected too, but not the thrower.
+- **Smoke**: when someone who has not noticed the player sees the smoke go up, alert rises by 2 to 4.
+- **Lure**: alert rises by 1 to 2, even if nobody hears it.
+- **Through a wall**, sound carries half as far.
+
+The landing tile cannot be a wall, a gap or a closed door, and there cannot be a wall between it and the player.
+
+### Common recipes
+
+**A big bomb with a short throw**
+
+```csharp
+item.ModifyTag("nightrun.throw", t => t.Enable().SetString("blast"));
+item.ModifyTag("nightrun.throw_damage", t => t.Enable().SetInt(90));
+item.ModifyTag("nightrun.throw_radius", t => t.Enable().SetInt(2));        // 5×5 tiles
+item.ModifyTag("nightrun.throw_range", t => t.Enable().SetInt(4));         // Up to 4 tiles away
+item.ModifyTag("nightrun.throw_ap", t => t.Enable().SetInt(2));
+item.ModifyTag("nightrun.throw_stamina", t => t.Enable().SetInt(1));
+```
+
+It costs 2 AP and 1 stamina. The landing tile takes 90, the next ring 60 and the outer ring 30. The area is 5×5, so the player has to be at least 3 tiles from the landing tile.
+
+**A flash that stuns for one turn**
+
+```csharp
+item.ModifyTag("nightrun.throw", t => t.Enable().SetString("flash"));
+item.ModifyTag("nightrun.throw_rounds", t => t.Enable().SetInt(1));        // Stuns for 1 turn
+```
+
+**Smoke that lasts**
+
+```csharp
+item.ModifyTag("nightrun.throw", t => t.Enable().SetString("smoke"));
+item.ModifyTag("nightrun.throw_rounds", t => t.Enable().SetInt(5));        // The smoke stays for 5 turns
+```
+
+**A noise maker you can throw far**
+
+```csharp
+item.ModifyTag("nightrun.throw", t => t.Enable().SetString("noise"));
+item.ModifyTag("nightrun.throw_range", t => t.Enable().SetInt(8));
+```
+
+### Reference: throwable tags
+
+All except `nightrun.throw` are optional. Write every number with `SetInt`. A number outside its range is moved to the nearest limit, and the log gets a line about it.
+
+| Tag | Type | If left out | What it does |
+|---|---|---|---|
+| `nightrun.throw` | String, one of the four above | Required | Which effect. Lowercase |
+| `nightrun.throw_damage` | Integer 10 to 90 | 60 | Damage on the landing tile. Only `blast` uses it |
+| `nightrun.throw_range` | Integer 1 to 8 | 6 | How many tiles it can be thrown |
+| `nightrun.throw_radius` | Integer 0 to 2 | 1 | Area: 0 is the landing tile, 1 is 3×3, 2 is 5×5. `noise` does not use it |
+| `nightrun.throw_rounds` | Integer, 1 to 2 for `flash`, 1 to 5 for `smoke` | 2 for `flash`, 3 for `smoke` | How many turns the stun or the smoke lasts |
+| `nightrun.throw_ap` | Integer 1 to 3 | 1 | AP cost |
+| `nightrun.throw_stamina` | Integer 0 to 3 | 0 | Stamina cost |
+
+- **For blast and flash, `throw_range` must be larger than `throw_radius`.** The thrower may not stand in the area, so a grenade with range 2 and radius 2 can never be thrown. The log does not warn you.
+- **Each item ID is read once.** The first numbers read stay in use until the game closes.
+- **At most 8 kinds** count, across all mods together.
+- **Guns and melee weapons** do not become throwables with this tag.
+- **Enemies** do not use them.
+
+## Dragging another item onto a melee weapon or armor
+
+Say you made a whetstone that is dragged onto a knife. Do it the vanilla way: set `mayThisTargetItemFunc` and `canThisTargetItemFunc` on the whetstone. The Long Night does not interfere. Version 0.3.4.1 and older blocked it.
+
+## Troubleshooting
+
+Melee weapons and plates write nothing to the log. Use this table:
+
+| What you see | Why |
+|---|---|
+| The tooltip has no "[Night Run]" section | A melee weapon without `SetGameItemType("MELEE_WEAPON")`, or a plate without `InitArmorPlate`. For throwables, see the log below |
+| The damage is always the lowest for its kind | `unitBaseValue` is not set |
+| You added a tag and the number did not change | `Enable()` is missing, or an integer was written with `SetString` or `SetFloat`. Use `SetInt` |
+| You changed the code and the one in your store did not change | Items already in the save keep their old tags and values. Get a new one |
+| A knife says "Blunt" | It has no `BLADE_ITEM_TAG`, or `nightrun.melee_class` holds a wrong word |
+| Every landing tile for a grenade is too close | `throw_range` is not larger than `throw_radius` |
+
+Throwables write to `%USERPROFILE%\AppData\LocalLow\Questing Goose Studio\Probably Stolen\ModData\nightrun\probe_latest.txt`. Open it in Notepad and search for `投掷物`. The log is in Chinese. In this table `物品` stands for your item ID.
+
+| Log line | Why | What to do |
+|---|---|---|
+| `[投掷物] 认到别的 mod 的 物品（名字）：blast，扔 默认 格…` (found this item from another mod: blast, default throw range…) | It was recognized. The numbers you set follow; those you left out show as 默认 (default) or 0 | Nothing |
+| `[投掷物] 物品：nightrun.throw 写的 "Blast" 认不出（只认 blast、flash、smoke、noise），不当投掷物` (unknown effect, not a throwable) | The effect name is misspelled or has capital letters | Copy it from the table |
+| `[投掷物] 物品：nightrun.throw_range 写的 12 超出 1 到 8，按 8 算` (12 is outside 1 to 8, using 8) | The number is out of range | Move it into the range. The item still works |
+| `[投掷物] 物品：别的 mod 的投掷物超过 8 种，这一种不认` (more than 8 kinds from other mods, this one is ignored) | The player's mods add more than 8 kinds together | Make fewer kinds |
+
+# Fire Modes
+
+Give a gun a way of firing that you write yourself. Available from The Long Night 0.3.7 (interface version 3).
+
+**When to use it**: The Long Night comes with Single, Burst, Sweep, 3-Round Burst and Suppression. Write your own mode when none of them does what you want, for example "fire once, then again if the target is still up" or "stun whoever gets hit".
+
+**When not to**: to change only the number of shots, the AP cost or the damage, set a few numbers with `register_gun` instead. See [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md).
+
+**What you get**: the player takes your gun on a Night Run and clicks the mode button on the right until your mode comes up. When they point at an enemy, The Long Night works out hit chance, damage and shots from the function you wrote. This guide calls that table the hit preview.
+
+| Mode button (the icon with two bullets) | Hit preview |
+|---|---|
+| ![Mode button](https://nightrun-wiki.pages.dev/en/Add-on_Guide/img/mode_button.png) | ![Hit preview](https://nightrun-wiki.pages.dev/en/Add-on_Guide/img/hit_preview.png) |
+
+## The two parts of a fire mode
+
+| Part | What it holds | Example |
+|---|---|---|
+| Definition | A table: its name, its AP cost, how many shots | Named "Double tap", 2 AP, 2 shots |
+| Fire function | A C# function: who each shot goes to and when to stop | Both shots at the person the player picked |
+
+The Long Night handles the rest: jams, hits, crits, armor, damage, recoil, gunshot noise, animation and how enemies react.
+
+## Your first mode: Double tap
+
+You need a gun that is already registered. See [Your First Gun](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Your_First_Gun.md).
+
+**Step 1**: copy the helper file [FireContext.cs](https://raw.githubusercontent.com/Eric-szh/nightrun/main/sample_mod/FireContext.cs) into your project as it is. It wraps the data The Long Night gives you in a few easy functions. Every example on this page uses it.
+
+**Step 2**: write the fire function.
+
+```csharp
+using NightRunBuiltIn;
+using Row = System.Collections.Generic.Dictionary<string, object>;
+
+private static void TwoShots(Row raw)
+{
+    var x = new FireContext(raw);
+    int can = x.Pull(x.Shots);                       // Pull the trigger; returns how many you may fire
+    for (int i = 0; i < can; i++) x.Shoot(x.Aim);    // All at the person the player picked
+}
+```
+
+`x.Shots` is how many shots this action should fire. It comes from `fixed_shots` in the definition in step 3. `Pull` returns a smaller number when the magazine runs short or the gun jams partway, so always fire the number it returns.
+
+**Step 3**: register the mode, then list it in the gun's `modes`. Both go in `ModHook.OnModItemDirectoryInit`, next to where you register the gun.
+
+```csharp
+var mode = ModHelper.Lookup<Action<string, string, Row, Action<Row>>>("nightrun", "register_fire_mode");
+if (mode == null) return;                            // The Long Night is missing or older than 0.3.7
+mode("yourmod", "yourmod.two_shots", new Row
+{
+    { "name_key", "yourmod.two_shots" },             // Name: a localization key
+    { "tip_key", "yourmod.two_shots_tip" },          // Button tooltip: a localization key
+    { "icon", "tap" },                               // Button icon: Textures/Items/tap.png
+    { "ap", 2 },                                     // Costs 2 AP
+    { "fixed_shots", 2 },                            // Fires 2 shots
+}, TwoShots);
+```
+
+```csharp
+var gun = ModHelper.Lookup<Action<string, Row>>("nightrun", "register_gun");
+gun("yourmod.rifle", new Row
+{
+    { "source", "yourmod" },
+    { "modes", new[] { "Single", "yourmod.two_shots" } },    // Single and your mode; Burst is always there
+});
+```
+
+Use a square image for the icon. The sample mod has `tap.png` ready.
+
+**Step 4**: add two lines to the localization table `Localization/en.csv`, and to `zh.csv` as well.
+
+```text
+yourmod.two_shots,"Double tap"
+yourmod.two_shots_tip,"Spend 2 AP to fire 2 shots."
+```
+
+**Step 5**: build, restart the game, take the gun on a Night Run and click the mode button on the right.
+
+- If the button changes to your icon and the hit preview shows two shots when you point at an enemy, it works.
+- If your icon never comes up, or the tooltip shows a key such as `yourmod.two_shots_tip`, see [Troubleshooting](#troubleshooting).
+
+## Common recipes
+
+Each block is a complete fire function. Swap it in for the one in step 2. The full source is in [FireModeExamples.cs](https://raw.githubusercontent.com/Eric-szh/nightrun/main/sample_mod/Examples/FireModeExamples.cs) in the sample mod.
+
+### Stop once the target is down, and save ammo
+
+```csharp
+private static void StopWhenDown(Row raw)
+{
+    var x = new FireContext(raw);
+    int can = x.Pull(x.Shots);
+    for (int i = 0; i < can; i++)
+        if (x.Read(x.Shoot(x.Aim)).Down) return;     // Stop when down; unfired rounds go back to the magazine
+}
+```
+
+With `fixed_shots` set to 3, if the first shot downs the enemy, the magazine loses only 1 round.
+
+### One shot that is more accurate and hits harder
+
+```csharp
+private static void CarefulShot(Row raw)
+{
+    var x = new FireContext(raw);
+    if (x.Pull(1) > 0) x.Shoot(x.Aim, 15, 150);      // +15 points to hit, 150% damage
+}
+```
+
+If the hit preview normally shows a total hit chance of 60% and 38 damage, this mode shows 75% and 57. The hit section gains a row with the name of the mode and +15.
+
+### Stun on a hit
+
+```csharp
+private static void StunShot(Row raw)
+{
+    var x = new FireContext(raw);
+    if (x.Pull(1) == 0) return;
+    x.Shoot(x.Aim);
+    x.Status(x.Aim, "stun", 1);                      // Does nothing on a miss, so no check is needed
+}
+```
+
+The hit preview gains an "On hit" row that says how many turns the stun lasts.
+
+### A 30% chance of one more shot
+
+```csharp
+private static void MaybeMore(Row raw)
+{
+    var x = new FireContext(raw);
+    if (x.Pull(1) == 0) return;
+    x.Shoot(x.Aim);
+    if (x.Roll(300) && x.Pull(1) > 0) x.Shoot(x.Aim);   // 300 in a thousand, which is 30%
+}
+```
+
+When the chance is 50% or less, the hit preview shows only the first shot and does not mention that another may follow. [The Long Night runs your function first](#the-long-night-runs-your-function-first) explains why. Put the chance in the `tip_key` text so that players know about it.
+
+### Split shots between the target and people next to them
+
+```csharp
+private static void TwoPeople(Row raw)
+{
+    var x = new FireContext(raw);
+    int[] who = x.SweepTargets(x.Aim, x.Shots);      // Who each shot goes to, spread the way Sweep does it
+    int can = x.Pull(x.Shots, plan: who);
+    for (int i = 0; i < can; i++) x.Shoot(who[i]);
+}
+```
+
+With another enemy on the tile next to the target and 6 shots, each of them gets 3. Shots are split between 3 people at most. Add `{ "lists_targets", true }` to the definition and the hit preview lists who each shot goes to.
+
+### Suppress a line on the ground
+
+```csharp
+private static void GroundLine(Row raw)
+{
+    var x = new FireContext(raw);
+    if (x.Line != null) x.FireLine(x.Line["from"], x.Line["to"]);
+}
+```
+
+The definition needs `{ "ground", true }`. The player then picks two ends on the ground. The gun fires twice its usual number of shots, spread evenly along the line. The line must cover at least 2 tiles, and the mode cannot be used in a turn when the player has moved.
+
+### Support shotguns
+
+```csharp
+private static void AnyGun(Row raw)
+{
+    var x = new FireContext(raw);
+    if (x.Shape != "bullets") { x.FireWhole(x.Aim); return; }    // Shotguns fire as a whole
+    int can = x.Pull(x.Shots);
+    for (int i = 0; i < can; i++) x.Shoot(x.Aim);
+}
+```
+
+A shotgun fires a spread of pellets that cannot be split into single shots, so `Pull` returns 0 for it. These guns can only fire the way they normally do, with `FireWhole`.
+
+40mm grenade launchers only have `Burst`. Listing your mode in their `modes` does nothing, and the log does not say so.
+
+## The Long Night runs your function first
+
+The hit preview has to show the number of shots and their targets before anything is fired. To do that, The Long Night runs your function once and only notes what it wants to do. This guide calls that a trial run. There is one more trial run right before the real shot, as a check.
+
+Trial runs and real shots use the same function, but it gets different answers:
+
+| You call | In a real shot | In a trial run |
+|---|---|---|
+| `Pull` | Spends rounds and may jam | Spends nothing, never jams |
+| `Read` | What the shot really did | Always a miss |
+| `Roll(300)` | True 30% of the time | True only when the chance is above 50%, so false here |
+| `Status` | Applies the state to whoever was hit | Adds it to the hit preview, returns false |
+
+So the hit preview cannot always show everything. In that case it adds a line:
+
+| Your function | Line in the hit preview |
+|---|---|
+| Fires again after calling `Read` | Later shots depend on earlier results |
+| Fires again after a `Roll` with a chance above 50% | Later shots depend on chance |
+| Fires, or applies a state, only after a `Roll` with a chance of 50% or less | None, and no "On hit" row either. Put it in the tooltip |
+
+Follow three rules in the function:
+
+1. **Do the same thing in the same situation.** Do not use `Random`, and do not decide by numbers you kept from last time. Use `Roll` for chance.
+2. **Do nothing outside the function.** A trial run can happen every time the player moves the mouse, so handing out items, writing saves or counting here would happen many times. If you must keep a count, check `x.Preview` first and skip it when true.
+3. **Do not change health, positions or items directly, and do not register anything here.** The 11 functions in the reference below are the only way to affect the game.
+
+## Reference: register_fire_mode
+
+Registers a fire mode.
+
+```csharp
+register_fire_mode(string source, string id, Dictionary<string, object> def, Action<Dictionary<string, object>> fire)
+```
+
+| Parameter | What to write |
+|---|---|
+| `source` | Your mod ID, the same as in `manifest.xml`. Names and icons are looked up in this mod |
+| `id` | The ID of the mode, starting with your mod ID, for example `"yourmod.two_shots"` |
+| `def` | The definition. See the next section for its fields |
+| `fire` | The fire function |
+
+- **Where to call it**: `ModHook.OnModItemDirectoryInit`. Registrations are refused while the player is in a room.
+- **Registering twice**: the last one with the same `id` counts.
+- **Replacing a built-in mode**: use The Long Night's own name as the `id`. With `"Triple"`, the 3-Round Burst of every gun becomes yours. The names are `Burst`, `Single`, `Sweep`, `Triple` (3-Round Burst), `Band` (Suppression), `Grenade` (underbarrel grenade), `OneBarrel`, `AllBarrels` and `Pour`.
+- **Who uses it**: only the player. Enemies carrying your gun fire in their own way.
+- **When the player disables your mod**: guns set to this mode go back to Single, or to Burst if they have no Single.
+
+## Reference: definition fields
+
+Only `name_key` is required. A field with a bad value is dropped and the rest still count; the reason goes to the log. All numbers are integers.
+
+### Name and button
+
+"Key" means a key in your own localization table.
+
+| Field | Type | If omitted | What it does |
+|---|---|---|---|
+| `name_key` | key | Required | Name of the mode |
+| `label_key` | key | Uses `name_key` | Text on the button when there is no icon. The button is narrow, so keep it to one short word |
+| `icon` | string | The button shows text | Button icon: the name of an image in your mod's `Textures/Items/`, without `.png` |
+| `tip_key` | key | Uses `name_key` | Tooltip of the button |
+| `tip_args` | string array | None | What `{0}`, `{1}` and so on stand for in the tooltip, see the next table |
+| `one_name_key` | key | Uses `name_key` | Name on guns that fire only 1 shot per action |
+| `shell_name_key` | key | Uses `name_key` | Name on shotguns. When you replace `Burst`, grenade launchers use it too |
+| `class_note_key` | key | None | One more sentence in the gun's class description |
+| `panel_note_key` | key | None | One more sentence on the firepower row of the gun stats panel |
+
+Words you can use in `tip_args`. For a tooltip that reads "Costs {0} AP. Click for {1}.", write `new[] { "ap", "next" }`:
+
+| Word | Replaced with |
+|---|---|
+| `next` | The mode you get with one more click |
+| `ap` | The AP cost of this mode |
+| `ap_now` | The AP cost if you fired right now |
+| `min_spread` | This mode's `min_spread` |
+| `burst_recoil_pct` | Recoil of this gun class in a burst, in percent: 50 for rifles, 100 for the rest |
+| `band_shots` | How many times the usual shots Suppression fires |
+| `barrel_follow_ap` | For multi-barrel guns, the AP cost of another barrel in the same turn |
+| `all_barrels_stamina` | For multi-barrel guns, the stamina cost of all barrels |
+
+### Cost and shots
+
+| Field | Type | If omitted | What it does |
+|---|---|---|---|
+| `ap` | integer 1 to 99, or the name of a Long Night setting | Same as the gun's Burst | AP cost. A setting name such as `"CostAttack"` follows The Long Night's balance |
+| `costs_as_single` | true or false | false | When `ap` is not set, costs the same as the gun's Single |
+| `fixed_shots` | integer 1 to 999 | The gun's shots per action | The value of `x.Shots`. Modifiers from other mods that add shots are included in `x.Shots` too |
+| `rounds` | integer 1 to 999 | 1 | Rounds spent per shot. If it is larger than the magazine, the gun does not have this mode |
+| `min_shots` | integer 0 to 999 | 0 | The gun must fire at least this many shots per action to have the mode. 3-Round Burst uses 3 |
+| `button_from` | integer 0 to 999 | 1 | The gun must fire at least this many shots per action for this mode to bring up the mode button. 0 means it never does |
+
+### Limits and aiming
+
+| Field | Type | If omitted | What it does |
+|---|---|---|---|
+| `once_per_round` | true or false | false | Usable once per turn. All modes with this field share that one use, even across guns |
+| `needs_walk` | true or false | false | Usable only after moving this turn |
+| `ground` | true or false | false | The player picks a line on the ground, not a person. Cannot be combined with the two fields above |
+| `min_spread` | integer 0 to 90, or a setting name | No minimum | Shots scatter at least this many degrees to each side |
+| `lists_targets` | true or false | false | The hit preview lists who each shot goes to |
+
+### Working with The Long Night's rules
+
+| Field | Type | If omitted | What it does |
+|---|---|---|---|
+| `suppresses` | true or false | true | Enemies hit or grazed are suppressed and move fewer tiles next turn. Pistols, and guns without Single, never suppress |
+| `class_recoil` | true or false | false | Applies the burst recoil discount of the gun class: half for rifles, no change for the rest. No discount when firing only 1 shot |
+| `one_pull` | true or false | false | Counts as a single shot, so Calibrated applies. Calibrated is a gun effect: after a single shot hits someone, further single shots at them ignore box cover |
+| `one_pull_if_one` | true or false | false | Counts as a single shot only on guns that fire 1 shot per action |
+| `part_calibrates` | true or false | false | Calibrated also applies with the Tailwind part installed |
+| `auto_mode` | mode ID | This mode | The mode used when a skill such as Overwatch fires for the player. For example `"Burst"` |
+
+You can look these fields up in code with `fire_mode_fields`, which returns field names with a description.
+
+## Reference: FireContext
+
+The fire function receives a dictionary. Wrap it with `new FireContext(raw)`. It is valid only for this one action. If you keep it and use it later, nothing happens.
+
+### Values you can read
+
+| Name | Type | What it is |
+|---|---|---|
+| `Shots` | `int` | How many shots this action should fire |
+| `Aim` | dictionary | What the player picked: `id` is the number of the person, `x` and `y` the tile. You can pass it to `Shoot` as it is |
+| `Line` | dictionary | Only in `ground` modes: the two ends of the line, `from` and `to`. `null` in other modes |
+| `Shooter` | dictionary | Who is firing: `id`, `ours` (on the player's side or not), `x`, `y` |
+| `Gun` | dictionary | The gun: `id` item ID, `hand` which hand, `mode` which mode, `loaded` rounds in the magazine, `rounds` rounds per shot, `shape` same as `Shape` |
+| `Shape` | `string` | How the gun fires: `bullets` single bullets, `pellets` pellets, `barrels` a multi-barrel shotgun, `shell` a grenade, `under` an underbarrel grenade |
+| `Preview` | `bool` | Whether this is a trial run |
+
+### Pull
+
+Pulls the trigger once and returns how many shots you may fire. Call it before `Shoot`.
+
+```csharp
+int Pull(int n, int rounds = 0, bool jam = true, int[] plan = null)
+```
+
+| Parameter | What to write |
+|---|---|
+| `n` | How many shots you want to fire. Reduced automatically when the magazine runs short |
+| `rounds` | Rounds spent per shot. 0 uses `rounds` from the definition |
+| `jam` | Whether this pull can jam. `false` means it cannot |
+| `plan` | Who each shot is meant for, as numbers of people. Use it when you fire at several people; leave it out for one |
+
+- **Returns 0** when there is no ammo, the gun is jammed, the bolt has to be worked first, or `Shape` is not `bullets`.
+- **Shots you do not fire**: their rounds go back in the magazine when the function ends or you pull again.
+- **Firing nothing at all**: every round goes back and there is no gunshot, but the AP is still spent.
+- **Example**: fire 1 shot, then a heavy one that spends 2 rounds: `x.Pull(1)`, `x.Shoot(x.Aim)`, then `x.Pull(1, rounds: 2)`, `x.Shoot(x.Aim, 0, 200)`.
+
+### Shoot
+
+Fires one shot at someone and returns the number of that shot. Pass it to `Read` to see the result.
+
+```csharp
+int Shoot(object target, int hitAdd = 0, int dmgPct = 100)
+```
+
+| Parameter | What to write |
+|---|---|
+| `target` | Who to shoot: `x.Aim`, or the number of a person |
+| `hitAdd` | Percentage points added to hit chance. Negative numbers lower it |
+| `dmgPct` | Damage in percent: 100 is unchanged, 150 is 1.5 times |
+
+- **When it does not fire**: the shots from `Pull` are used up, the target is on the player's side, or the shooter cannot see them. No shot is used up and no round is spent.
+- **Shooting someone who is already down**: the bullet still flies and counts as a shot.
+
+### Read
+
+Tells you what a shot did.
+
+```csharp
+Result Read(int shot)
+```
+
+| Field of the result | Type | What it is |
+|---|---|---|
+| `Hit` | `bool` | Whether it hit |
+| `Down` | `bool` | Whether the target is down |
+| `Damage` | `int` | Health the target lost |
+| `At` | `int` | Who it was really fired at, or -1 for nobody. Some attachments switch to another target when the first goes down |
+| `Fired` | `string` | Whether the shot left the gun, see the next table |
+
+| `Fired` | Meaning |
+|---|---|
+| `fired` | It was fired |
+| `held` | The target was already down and an attachment held the shot back. The round is returned |
+| `dud` | Misfire |
+| `jammed` | The gun jammed |
+| `empty` | No ammo |
+| `unreachable` | This person cannot be hit |
+| `done` | The shots from `Pull` are used up |
+
+### FireWhole
+
+Fires the gun once the way it normally does and returns the number of the shot. It is the only choice for shotguns, grenade launchers, underbarrel grenades and multi-barrel guns.
+
+```csharp
+int FireWhole(object target)
+```
+
+No `Pull` is needed. Besides a person, `target` can be a tile (a dictionary with `x` and `y`). Guns that fire single bullets accept only a person.
+
+### FireLine
+
+Fires along a line on the ground and returns the number of the shot. Only modes with `ground` in the definition can use it.
+
+```csharp
+int FireLine(object from, object to)
+```
+
+The two ends are usually `x.Line["from"]` and `x.Line["to"]`. No `Pull` is needed.
+
+### Roll
+
+Rolls a chance and returns true or false.
+
+```csharp
+bool Roll(int chance)
+```
+
+`chance` is out of a thousand: 300 is 30%, 1000 always succeeds.
+
+### Status
+
+Applies a state to an enemy you just hit and returns whether it took.
+
+```csharp
+bool Status(object target, string what, int turns = 1, Dictionary<string, object> vars = null)
+```
+
+| Parameter | What to write |
+|---|---|
+| `target` | Who gets it |
+| `what` | `"stun"`, `"bleed"`, or a state you registered with `register_state` |
+| `turns` | How many turns a stun lasts, 1 to 99. Other states ignore it |
+| `vars` | Variables to change in your own state. Leave it out if there are none |
+
+It works only on enemies who were hit by this action and are still up. Put it right after `Shoot` so that the hit preview can list it under "On hit".
+
+### SweepTargets
+
+Works out who `n` shots go to, spread the way Sweep does it, and returns the numbers of the people. It only plans and does not fire.
+
+```csharp
+int[] SweepTargets(object target, int n)
+```
+
+Besides the target, it counts only visible enemies on the eight tiles around them, 3 people at most in total.
+
+### CanFireOnce
+
+Whether the gun can fire another shot now: not jammed, no bolt to work, enough rounds.
+
+```csharp
+bool CanFireOnce(int rounds = 0)
+```
+
+### Look
+
+Lists everyone in the room.
+
+```csharp
+Dictionary<string, object>[] Look()
+```
+
+One dictionary per person:
+
+| Key | Type | What it is |
+|---|---|---|
+| `id` | `int` | Number of the person |
+| `ours` | `bool` | Whether they are on the player's side |
+| `x`, `y` | `int` | The tile they are on |
+| `down` | `bool` | Whether they are down |
+| `hp` | `int` | Health |
+| `armor` | `int` | Durability left on their armor, all pieces added up |
+| `aiming` | `int` | Number of the person they are aiming at, or 0 for nobody |
+
+**Example**: to find the nearest enemy who is still up, see the `Nearest` function in the sample mod's `SampleGun.cs`.
+
+### Sound
+
+Makes a sound on a tile. The Long Night plays the gunshot itself, so you do not need this for it.
+
+```csharp
+void Sound(int x, int y, int noise)
+```
+
+`noise` is how loud it is: 0 is silent, 1 carries 3 tiles, 2 and 3 carry 6 tiles, and 4 or more is heard in the whole room. Walls halve the distance.
+
+## Troubleshooting
+
+The Long Night writes the reason to `%USERPROFILE%\AppData\LocalLow\Questing Goose Studio\Probably Stolen\ModData\nightrun\probe_latest.txt`. Open it in Notepad and search for `登记`. The log is in Chinese. In this table `模式` stands for your mode ID and `枪` for the item ID.
+
+| Log line | Why | What to do |
+|---|---|---|
+| `[登记模式] 模式：没有 name_key，不收` (no name_key, refused) | The mode has no name, so it was not registered | Add `name_key` to the definition |
+| `[登记模式] 模式：没有 XX 这一栏，不收` (no such field, refused) | A field name is misspelled | Compare it with the tables above. The other fields still count |
+| `[登记模式] 模式：ap：要整数` (needs an integer) | You wrote a decimal or text | Write an integer. Other fields give the same line |
+| `[登记枪] 模式：打着仗不能登记，不收` (cannot register during a run) | You registered too late, while the player was in a room | Move it to `ModHook.OnModItemDirectoryInit` |
+| `[登记枪] 枪 的 modes：没有登过射击模式 模式，这把枪上没有这一档` (mode not registered, the gun does not have it) | `modes` on the gun does not match the `id` you registered, or registering failed | Make both the same; fix the errors of the mode itself first |
+| `[登记枪] 枪 的 modes：模式 每发扣 3 颗，弹匣只有 2，这把枪上没有这一档` (spends 3 rounds per shot, the magazine holds 2) | `rounds` is larger than the magazine | Lower `rounds` or use a larger magazine |
+| `[登记] 射击模式 模式：出错，这间房剩下的不叫它：…` (error, not called again in this room) | Your function threw an exception; its name follows | Fix the function. In this room the mode is off and the gun uses Burst. It is back in the next room |
+| `[登记模式] 模式：动作调得太多，停火` (too many actions, cease fire) | A loop in your function never ends | Loop over the number `Pull` returned. One action may call at most 100 plus 8 times the magazine size |
+| `[登记模式] 模式：真打调的动作和预告时不一样…` (the real shot differs from the trial run) | The same situation led to different actions | Do not use `Random` or decide by numbers you kept |
+| `[登记模式] 模式：status 不认识 XX…` (unknown state) | The state name is misspelled or not registered | Use only `stun`, `bleed` and states you registered |
+| `[登记模式] 模式：函数返回以后又用它的 ctx，不做` (ctx used after the function returned) | You kept `x` and used it after the action | Use it only inside the fire function |
+
+Nothing in the log, but something is off:
+
+| What you see | Why |
+|---|---|
+| The name or tooltip is a key such as `yourmod.two_shots` | The key is not in your localization table, or `source` does not match your mod ID |
+| The button never reaches this mode | The gun fires fewer shots per action than `min_shots`, or `modes` on the gun does not list it |
+| The button shows text, not the icon | The image name in `icon` is wrong, or the image is not in `Textures/Items/` |
+| The game freezes | The function has an endless loop that never calls `x`, such as `while (true) { }`. The Long Night cannot stop that one |
+
+# Modifiers, States and Moments
+
+Change a number, remember something, or act at a certain moment on a Night Run. Available from The Long Night 0.3.7 (interface version 3).
+
+| Name | What it is for | Example |
+|---|---|---|
+| Modifier | Changes a number | +3 to hit while holding your rifle |
+| State | Remembers something | The player has the charm on this trip, with 1 use left |
+| Moment | Does something at a certain time | When the player is about to go down, use up the charm and stay at 10 health |
+
+You can use each on its own or combine them. This page starts with a modifier, adds a state, and adds a moment last.
+
+**When to use them**: when a number should change with the situation, such as during a Sneak Attack, while hurt, or while carrying something. Also when you want something to happen at the start of a turn, when an enemy goes down, and so on.
+
+**When not to**:
+
+- To give one gun a fixed damage, shot count or AP cost, use `register_gun`. See [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md).
+- To change how a gun fires, for example one more shot if the target is still up, write a [fire mode](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Fire_Modes.md).
+
+## Step 1: +3 to hit with this gun
+
+This needs only a modifier and no function. You need a gun first; see [Your First Gun](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Your_First_Gun.md).
+
+**1. Register it.** Put this in `ModHook.OnModItemDirectoryInit`, next to where you register the gun:
+
+```csharp
+using System;
+using Row = System.Collections.Generic.Dictionary<string, object>;
+```
+
+```csharp
+var line = ModHelper.Lookup<Action<string, string, string, Row, object>>("nightrun", "register_stat_line");
+if (line == null) return;                        // The Long Night is missing or older than 0.3.7
+line("yourmod", "rifle_hit", "hit", new Row      // mod ID, a name you pick, which number to change
+{
+    { "side", "you" },                           // the player only
+    { "ways", new[] { "gun" } },                 // gunfire only
+    { "items", new[] { "yourmod.rifle" } },      // with this gun only
+    { "row", "rifle_hit" },                      // what the hit preview calls it, a localization key
+}, 3);                                           // add 3 points
+```
+
+**2. Add the text.** One line in `Localization/en.csv`, and one in `zh.csv` as well:
+
+```text
+rifle_hit,"Zeroed sights"
+```
+
+**3. Build, restart the game and take the gun on a Night Run.** Point at an enemy and hold Left Shift to expand the hit preview. If the hit section has a new row, "Zeroed sights (Your Mod Name) +3", it works. Point with a different gun and the row is gone.
+
+If the row is missing, see [Troubleshooting](#troubleshooting).
+
+## Step 2: +3 only while carrying a charm
+
+The charm is an item of your own with the ID `yourmod.charm`. A modifier cannot look into the backpack, so this takes three parts: register a state, check the backpack on arrival and put the state on the player, and have the modifier look for that state.
+
+Every register function has to be looked up before it is called. The rest of this page wraps them in a few short functions:
+
+```csharp
+private static void Line(string name, string stat, Row options, object value)
+{
+    var f = ModHelper.Lookup<Action<string, string, string, Row, object>>("nightrun", "register_stat_line");
+    if (f != null) f("yourmod", name, stat, options, value);
+}
+
+private static void State(string name, Row options)
+{
+    var f = ModHelper.Lookup<Action<string, string, Row>>("nightrun", "register_state");
+    if (f != null) f("yourmod", name, options);
+}
+
+private static void Moment(string name, string moment, Row options, Action<Row> act)
+{
+    var f = ModHelper.Lookup<Action<string, string, string, Row, Action<Row>>>("nightrun", "register_moment");
+    if (f != null) f("yourmod", name, moment, options, act);
+}
+
+// Carry out one action inside a moment function
+private static Row Do(Row ctx, string action, Row args = null)
+{
+    return ((Func<Row, Row>)ctx[action])(args);
+}
+
+// The player's number
+private static int Me(Row ctx)
+{
+    foreach (Row u in (Row[])Do(ctx, "look")["units"])
+        if ((bool)u["ours"]) return (int)u["id"];
+    return -1;
+}
+```
+
+**1. Register the state and add `state` to the modifier.** The modifier is still called `rifle_hit`, so it replaces the one from step 1:
+
+```csharp
+State("charm", new Row
+{
+    { "ends", "trip" },                          // lasts until the trip ends
+    { "badge", "charm" },                        // text on the status chip, a localization key
+});
+Line("rifle_hit", "hit", new Row
+{
+    { "side", "you" }, { "ways", new[] { "gun" } }, { "items", new[] { "yourmod.rifle" } }, { "row", "rifle_hit" },
+    { "state", "charm" },                        // only while the charm state is on
+}, 3);
+```
+
+**2. On entering a room, check for the charm and put the state on.** This also goes in `ModHook.OnModItemDirectoryInit`:
+
+```csharp
+Moment("charm_check", "turn_start", null, ctx =>
+{
+    if ((int)ctx["round"] != 1) return;                // check once, in the first turn of each room
+    foreach (GameItem item in EmporiumEntry.Instance.GetAllAfterhourOwnedItems())    // backpack, pockets and floor
+        if (item.identifier == "yourmod.charm")
+        {
+            Do(ctx, "set_state", new Row { { "name", "charm" } });    // no target means the player; no change if it is already on
+            return;
+        }
+});
+```
+
+`turn_start` is the moment the player's turn begins. For all moments, see [Which moments there are](#which-moments-there-are). `GetAllAfterhourOwnedItems` is a function of the base game; it also lists items inside containers. It leaves out whatever is in the hand, armor and utility slots, so the charm has to be in the backpack or a pocket.
+
+Checking in every room means a charm picked up on the way counts from the next room on. Do not check in `nightrun:arrived` instead: the player has not chosen their gear yet, and items a preset takes from the store are not on them at that point.
+
+**3. Add the text.** The tooltip of a state is its `badge` key plus `_tip`:
+
+```text
+charm,"Charm"
+charm_tip,"+3 to hit with your rifle."
+```
+
+**How to check it**: put the charm in the backpack, set out and enter the first room. The player's states include a "Charm" chip with your tooltip, and the hit preview of the rifle has the +3 row. Go again without the charm and both are gone.
+
+With `trip`, the state follows the player into the next room and ends with the trip. The next trip checks again. If the player drops the charm on the way, the state still stays until the trip ends.
+
+## The Long Night runs your function first
+
+From step 3 on you write functions. One thing to know before you do: **your function is also called when nothing has really happened yet**.
+
+The hit preview has to show damage before anything is fired, and the movement preview has to show what will happen on the way before the player moves. To do that, The Long Night runs your function once and looks at what it does. This guide calls that a trial run.
+
+| Function | When trial runs happen |
+|---|---|
+| The function that works out a modifier | When the player points at an enemy or looks at buttons and tooltips, and when enemies plan their moves. One attack can call it dozens of times |
+| A function for `stepped` (someone moved one tile) | When the player points at a tile to move to, when a charge is previewed, and when the game draws what a patrolling enemy will see next |
+| A function for `before_down` (about to go down) or `downed` (an enemy went down) | Normally never. It happens when your own `lose_hp` brings someone to 0 during a trial run |
+| `when` (whether to call the function) | Along with its moment. The `when` of `before_down` is also asked when shotgun previews and shots work out whether pellets pass through someone |
+| Functions for the other moments | Never, with one exception, see below |
+
+During a trial run, the actions of a moment function change a copy of the room, and the real room stays as it is:
+
+| You use | For real | In a trial run |
+|---|---|---|
+| `ctx["preview"]` | false | true |
+| `heal`, `lose_hp`, `set_state` and other actions | Really change things | Change only the copy, which is then thrown away |
+| `roll` with 300 in a thousand | True 30% of the time | For movement and charge previews, true only when the chance is above 50%, so false here. For what a patrolling enemy will see next it does roll, and the real move may turn out differently |
+
+**The exception**: when any mod registers a [site](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md), The Long Night builds that site's rooms once in the store after a save loads, as a test. Your `turn_start` and `round_start` functions are called then too, and `ctx["preview"]` is false. Before you hand out items or write saves in these two moments, check `in_run` and skip when it is false, see [Queries and Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md#in_run).
+
+Follow three rules in your functions:
+
+1. **Give the same answer in the same situation.** Do not use `Random`, and do not decide by a count you kept yourself. For chance, use `roll` in a moment function. To count, use a state.
+2. **Do nothing outside the function.** Handing out items, playing sounds or writing saves would happen many times during trial runs. In a moment function, check `ctx["preview"]` first and skip these when it is true. Modifier functions and `when` do not get `preview`: they only look and answer.
+3. **Do not change health, positions or items directly, and do not register anything here.** The actions listed below are the only way to change things on a Night Run.
+
+## Step 3: the charm saves the player once
+
+When the player's health reaches 0, before going down, use up the charm and stay at 10 health.
+
+**1. Give the state a field and register the moment.** This `State` call replaces the one from step 2. The modifier and the `turn_start` part stay the same:
+
+```csharp
+State("charm", new Row
+{
+    { "ends", "trip" },
+    { "badge", "charm" },
+    { "fields", new Row { { "left", 1 } } },             // uses left, starting at 1
+});
+Moment("charm_save", "before_down", new Row
+{
+    { "state", new object[] { "charm", "left", 1 } },    // charm is on and left is 1
+    { "when", new Func<Row, bool>(at => true) },         // required for this moment
+}, ctx =>
+{
+    Do(ctx, "revive", new Row { { "hp", 10 } });
+    Do(ctx, "set_state", new Row { { "name", "charm" }, { "vars", new Row { { "left", 0 } } } });
+    Do(ctx, "tell", new Row { { "amount", 10 } });       // combat log and floating text
+});
+```
+
+`when` simply answers `true` because `state` has already done the filtering: only the player can have `charm`, and `left` must be 1. Once used, `left` is 0 and the function is no longer called. The +3 to hit stays.
+
+**2. Add the text.** `tell` looks for two keys: the name of the moment plus `.log` goes to the combat log, plus `.float` floats above the head.
+
+```text
+charm,"Charm ({0} left)"
+charm_save.log,"The charm held. {2} health left."
+charm_save.float,"Charm"
+```
+
+**How to check it**: let an enemy bring the player to 0. The player stays up with 10 health, the combat log has your line, and the chip reads "Charm (0 left)". At 0 again on the same trip, the player goes down as usual.
+
+## Common recipes
+
+Each recipe goes in `ModHook.OnModItemDirectoryInit` and uses `Line`, `State`, `Moment`, `Do` and `Me` from step 2. The sample mod has them all in [StateExamples.cs](https://raw.githubusercontent.com/Eric-szh/nightrun/main/sample_mod/Examples/StateExamples.cs).
+
+### +50% Sneak Attack damage
+
+```csharp
+Line("sneak_more", "damage", new Row { { "side", "you" }, { "seg", "mul" }, { "row", "sneak_more" } },
+    new Func<Row, Row>(at => (bool)at["sneak"] ? new Row { { "pct", 150 } } : null));    // null means no change
+```
+
+A melee attack is a Sneak Attack when the enemy has not noticed the player and is hit from behind or the side. The Long Night doubles the damage and this multiplies it by 1.5 again: a hit of 10 used to be 20 as a Sneak Attack and is now 30. The hit preview already shows the multiplied number.
+
+A gun needs the Night Owl Suppressor for a Sneak Attack. Only its first shot counts as one, so the modifier applies only to that shot.
+
+### Recover 2 health every turn
+
+```csharp
+Moment("regen", "turn_start", null, ctx => Do(ctx, "heal", new Row { { "amount", 2 } }));
+```
+
+The player gains 2 health at the start of each turn, and the combat log says "Recovered 2 Health." At full health nothing happens. The first turn in a room counts too.
+
+### 1 AP back when an enemy goes down
+
+```csharp
+Moment("rush", "downed", null, ctx =>
+    Do(ctx, "add_ap", new Row { { "target", Me(ctx) }, { "amount", 1 } }));    // without target it means the enemy who went down
+```
+
+If the player has 1 AP left and downs an enemy, they have 2. It can go above the usual 3 per turn.
+
+- Enemies who bleed out or are hit by each other count too. The function cannot tell who did it or with which gun, so "only kills with this gun" is not possible yet.
+- Stamina cannot be given back. There is no action for it.
+- If an enemy goes down while the enemies are acting, the point does not last until the player's turn, because AP is dealt out again then.
+
+### Noisy steps on long moves
+
+```csharp
+Moment("loud_steps", "stepped", new Row
+{
+    { "walks", new[] { "mine" } },                                  // the player's movement only
+    { "when", new Func<Row, bool>(at => (int)at["cell"] >= 2) },    // counted from 0, so 2 is the third tile
+}, ctx =>
+{
+    var to = (Row)ctx["to"];
+    Do(ctx, "sound", new Row { { "x", to["x"] }, { "y", to["y"] }, { "noise", 1 } });
+});
+```
+
+Moving 2 tiles is silent. Moving 3 makes a noise on the third tile, and anyone within 3 tiles who has not noticed the player does so at once.
+
+- The player cannot undo a move in which your function took an action.
+- The function knows only the coordinates of the tile, not whether it is water, grass or a doorway. Making one kind of ground noisy is not possible yet.
+
+### Lose 2 less health per hit
+
+```csharp
+Line("thick_skin", "taken", new Row { { "side", "you" } }, -2);
+```
+
+This takes 2 off after armor: a hit that would cost 20 health costs 18, and one that would cost 1 costs 0. All pellets of one shotgun blast count as one hit.
+
+The enemy tooltip still says 20, because this number is not part of it. To let players see it in advance, change `damage` instead, with `{ "side", "foe" }` and -2. That comes off before armor.
+
+### A chance to fire again
+
+```csharp
+Line("lucky_trigger", "again", new Row { { "items", new[] { "yourmod.rifle" } } }, 30);
+```
+
+After firing this gun, there is a 30% chance to fire at the same person once more. It costs no AP but does spend rounds. The hit preview gains the row "Chance to fire again: 30%", and the combat log says "fired again" when it happens. There is one extra action at most.
+
+It does not happen when the gun is jammed, empty or needs bolting, or when the target is down.
+
+### +1 damage for every enemy downed on this trip
+
+This one combines all three. The number in the state stays with the player for the whole trip:
+
+```csharp
+State("streak", new Row { { "ends", "trip" }, { "fields", new Row { { "n", 0 } } }, { "badge", "streak" } });
+
+Moment("streak_up", "downed", null, ctx =>
+{
+    int me = Me(ctx), n = 0;
+    Row now = Do(ctx, "get_state", new Row { { "name", "streak" }, { "target", me } });
+    if ((bool)now["has"]) n = (int)((Row)now["vars"])["n"];
+    Do(ctx, "set_state", new Row { { "name", "streak" }, { "target", me }, { "vars", new Row { { "n", n + 1 } } } });
+});
+
+Line("streak_damage", "damage", new Row { { "side", "you" }, { "state", "streak" }, { "row", "streak_row" } },
+    new Func<Row, Row>(at =>
+    {
+        var states = (Row)((Row)at["who"])["states"];
+        return new Row { { "value", ((Row)states["streak"])["n"] } };
+    }));
+```
+
+```text
+streak,"Streak {0}"
+streak_row,"Streak"
+```
+
+After 1 enemy goes down, a gun with 38 damage shows 39. The count carries over to the next room. It is cleared on the way home, and the next trip starts from zero.
+
+The modifier function can read `streak` directly because of `state`: without that state on, the function is not called.
+
+## How it works
+
+**Order**: The Long Night's own come first, then other mods in alphabetical order of mod ID. Within one mod, fixed numbers come before functions.
+
+**Damage is worked out in three segments**, and `seg` decides which one your number goes into. With a base of 40 and a critical that doubles it:
+
+| You write | How it works out | Result |
+|---|---|---|
+| No modifier | 40 × 2 | 80 |
+| `add` with 10 | (40 + 10) × 2 | 100 |
+| `mul` with 150 | 40 × 2 × 1.5 | 120 |
+| `late` with 10 | 40 × 2 + 10 | 90 |
+
+**Gunfire has two segments for hit chance.** `add` goes in before range falloff, so it shrinks with distance. `late` goes in after it and does not shrink. For example, with the same gun, 79% up close becomes 82% with +3. Beyond ten tiles, 23% becomes only 24% with `add`, and about 26% with `late`.
+
+**Names**: registering the same name again for the same number replaces the old one. The same name with a different number makes a second modifier. Moments work the same way, by moment and name. States go by name alone.
+
+**If your function throws**: when it happens during a real action, that registration is off for the rest of the room and comes back in the next one. Actions already done are not undone. In a preview, only that one call is ignored.
+
+**When the player disables your mod**: its modifiers, states and moments no longer do anything.
+
+## Reference: register_stat_line
+
+Registers a modifier.
+
+```csharp
+register_stat_line(string source, string name, string stat, Dictionary<string, object> options, object value)
+```
+
+| Parameter | What to write |
+|---|---|
+| `source` | Your mod ID, the same as in `manifest.xml`. Localization keys are looked up in this mod |
+| `name` | A name you pick. No colons, vertical bars or line breaks |
+| `stat` | Which number to change. See [numbers you can change](#reference-numbers-you-can-change) |
+| `options` | See the next table. Can be `null` if you need none |
+| `value` | How much to add or multiply. See [three ways to write the value](#three-ways-to-write-the-value) |
+
+Call it in `ModHook.OnModItemDirectoryInit`. It is refused while the player is in a room. The same goes for `register_state` and `register_moment`.
+
+### Modifier options
+
+| Field | Type | If omitted | What it does |
+|---|---|---|---|
+| `seg` | `"add"`, `"mul"` or `"late"` | The first one this number accepts | Which segment it goes into. The next section lists what each number accepts; with anything else the whole modifier is refused |
+| `side` | `"you"`, `"foe"` or `"both"` | `"both"` | Only the player, only enemies, or both. It looks at the attacker; for `dodge`, `taken` and `pain_pct`, at the one being hit |
+| `ways` | string array | All situations of this number | Only these situations. Wrong ones are dropped; if none are left, the whole modifier is refused |
+| `items` | string array of item IDs | Hands are not checked | Only when one of these is used. Shots and strikes look at the weapon used. Where no item is named, such as taking drugs, either hand counts. If the number does not accept `items`, the whole modifier is refused |
+| `state` | A state name, or `new object[] { state, field, value }` | No state needed | Only while the state is on. The second form also needs the field to equal that value. A person's state is checked on the attacker (or the one being hit), a room's state on this room |
+| `row` | localization key | Your mod's name | Name of the row in the hit preview and the shot report |
+| `show_source` | true or false | true | Adds your mod's name in brackets after the row name |
+| `report` | `"own"` or `"none"` | `"own"` | `damage` only. Has its own row in the shot report, or none |
+
+`report` also accepts `aim`, `overflow`, `overpen`, `ammo`, `sneak`, `part`, `hard` and `crit`, which currently work like `none`.
+
+### Three ways to write the value
+
+| Form | Used in | Example |
+|---|---|---|
+| An integer | `add`, `late` | `3` adds 3, `-2` takes off 2 |
+| An integer | `mul` | A percentage: `150` multiplies by 1.5, `100` changes nothing, `0` gives 0 |
+| `new[] { numerator, denominator }` | `mul` only | `new[] { 1, 3 }` is one third. `damage` uses the exact fraction; other numbers round it down to a whole percentage first, 33 here |
+| A `Func<Row, Row>` | All | Receives the situation and returns the number to add or multiply by |
+
+The function returns a dictionary with integers:
+
+| Segment | Key to return | Example |
+|---|---|---|
+| `add`, `late` | `value` | `new Row { { "value", 5 } }` |
+| `mul` | `pct` | `new Row { { "pct", 150 } }` |
+| `mul` | `num` and `den`; `den` is 1 if omitted | `new Row { { "num", 1 }, { "den", 3 } }` |
+
+Returning `null` or an empty dictionary changes nothing. If both `pct` and `num` are there, `pct` is used.
+
+## Reference: numbers you can change
+
+"Limit" is the most a single modifier can add or take off. Anything beyond is cut to the limit, with a line in the log. `mul` is always 0 to 1000000.
+
+| Number | What it changes | `seg` | `ways` | `items` | Limit |
+|---|---|---|---|---|---|
+| `hit` | Hit chance, in points | `add`, `late` | `gun`, `melee`, `zap`, `hand_shot` | Yes | 100 |
+| `dodge` | Dodge, in points | `add` | None | No | 100 |
+| `crit` | Critical chance out of a thousand: 50 is 5%. Rats and others that cannot be crit are not affected | `add` | `gun`, `melee`, `zap`, `hand_shot` | Yes | 1000 |
+| `damage` | Damage of one hit, before armor | `add`, `mul`, `late` | `gun`, `melee`, `zap`, `hand_shot`, `second_blade`, `thorn`, `shell` | Yes | 999 |
+| `taken` | Extra health lost per hit, after armor; negative means less. A hit that was already 0 stays 0. Not shown in previews | `add`, `mul`, `late` | None | No | 999 |
+| `pain_pct` | Pain gained per hit | `mul` | None | No | |
+| `ap` | AP cost. Firing costs at least 1, everything else at least 0 | `add` | All `pay_` situations | Yes | 99 |
+| `stamina` | Stamina cost, at least 0 | `add` | Same as `ap`, but only `pay_skill`, `pay_melee` and `pay_aim` cost stamina | Yes | 99 |
+| `cells` | Tiles per move, at least 0 | `add` | `my_walk`, `my_charge`, `card_walk`, `foe_walk` | No | 99 |
+| `kick` | Recoil per shot | `mul` | None | Yes | |
+| `shots` | Shots per action. Only the player's bullet guns, not shotguns or grenades. At least 1, and never more than what is loaded | `add` | None | Yes | 999 |
+| `again` | Chance to fire again after an action, in points. Player only | `add` | None | Yes | 100 |
+| `wear` | Maintenance lost by firing | `mul` | None | Yes | |
+| `max_hp` | Maximum health, player only. Worked out again only on entering a room or using steroid serum | `add` | None | No | 999 |
+| `max_stamina` | Maximum stamina, player only | `add` | None | No | 999 |
+
+- **Things that are free**, such as a free aim or reload, stay free. `ap` and `stamina` do not make them cost anything.
+- **Single and 3-Round Burst** also get `shots`. A fire function that fixes its own number of shots does not.
+
+### What the situations mean
+
+| Situation | Meaning |
+|---|---|
+| `gun` | Bullets and pellets from a gun |
+| `melee` | A melee strike, including the one at the end of a charge. Enemies hitting with a gun stock count too |
+| `zap` | Stun guns |
+| `hand_shot` | The blade fired from a Bionic Hand |
+| `second_blade` | The second cut from a Bionic Hand's blade after a melee strike |
+| `thorn` | The Bionic Hand's blade cutting back after a melee hit |
+| `shell` | Anything that explodes: grenades and thrown items |
+| `pay_shot` | Firing |
+| `pay_melee` | Heavy Strike, Light Strike, Knockback |
+| `pay_skill` | Skills such as Charge, Sprint, Overwatch and Volley. See `act` for the names |
+| `pay_reload` | Reloading |
+| `pay_aim` | Aiming |
+| `pay_equip` | Taking an item in hand |
+| `pay_drug` | Taking drugs |
+| `pay_food` | Eating and drinking |
+| `pay_medic` | Bandaging, injections, helping someone |
+| `pay_leave` | The extra cost of walking away from an adjacent enemy |
+| `pay_break` | Breaking free when grabbed |
+| `my_walk` | The player moves |
+| `my_charge` | The player charges |
+| `card_walk` | An enemy moves according to the intent card shown |
+| `foe_walk` | An enemy without an intent card moves or charges, or shifts between two shots |
+
+### What the function can read
+
+Every number gives these:
+
+| Key | Type | What it is |
+|---|---|---|
+| `who` | dictionary | Whose number it is. See [dictionary of a person](#dictionary-of-a-person) |
+| `vs` | dictionary | The person on the other side, same as `who`. The key is missing when there is nobody, so check `ContainsKey` first |
+| `round` | `int` | Which round it is. Missing outside a room |
+| `room` | dictionary | Your states on this room: state name to fields. Missing outside a room |
+
+What each number gives on top:
+
+| Number | `vs` | Other keys |
+|---|---|---|
+| `hit` | Yes | `way`, `item`, `distance`, `shot` |
+| `crit` | Yes | `way`, `item`, `distance` |
+| `damage` | Yes | `way`, `item`, `distance`, `aim_layers`, `overflow`, `rounds`, `pellets`, `sneak`, `crit_pct`, `part_pct`, `dodged` |
+| `again` | Yes | `item`, `hand`, `mode`, `distance` |
+| `taken` | Only when the player is the attacker | None |
+| `dodge`, `pain_pct`, `max_hp`, `max_stamina` | No | None |
+| `ap`, `stamina` | No | `way`, `item`, `act` |
+| `cells` | No | `way`, `now` |
+| `kick` | No | `item`, `pull` |
+| `shots` | No | `item`, `hand`, `mode`, `loaded`, `per` |
+| `wear` | No | `item` |
+
+| Key | Type | What it is |
+|---|---|---|
+| `way` | `string` | The situation, with the names from the table above |
+| `item` | `string` | Item ID of what is used. An empty string when no item is named, such as for skills, drugs and enemy melee |
+| `distance` | `int` | Tiles to the target. Only for `gun`, `hand_shot`, `shell` and for `again`; not for melee or stun guns |
+| `shot` | `int` | Which shot of this action, counted from 0. Missing in `late` |
+| `aim_layers` | `int` | How many times aim is stacked, 0 when not aimed |
+| `overflow` | `int` | Hit chance above 100 turns into damage; this is how many points were above |
+| `rounds` | `string` | Ammo type: `standard`, `piercing`, `non_lethal` or `airburst` |
+| `pellets` | `int` | How many pellets hit. 0 when it is not a shotgun |
+| `sneak` | `bool` | Whether this is a Sneak Attack |
+| `crit_pct` | `int` | Critical multiplier in percent, 100 without a critical |
+| `part_pct` | `int` | Multiplier of the body part aimed at, in percent, 100 without one |
+| `dodged` | `bool` | Whether the target dodged the blast. Meaningful only for `shell` |
+| `hand` | `int` | Which hand: 0 left, 1 right, -1 not in hand |
+| `mode` | `string` | Fire mode ID, such as `"Burst"` or `"yourmod.two_shots"` |
+| `loaded` | `int` | Rounds left in the magazine |
+| `per` | `int` | Rounds spent per shot |
+| `pull` | `int` | Shots in this action |
+| `act` | `string` | Which action, see the next table. An empty string when it is neither a skill nor melee |
+| `now` | `int` | Tiles so far, before your modifier |
+
+Values of `act`:
+
+| Situation | Values |
+|---|---|
+| `pay_melee` | `light_melee` Light Strike, `knock_melee` Knockback. A Heavy Strike says `move` |
+| `pay_skill` | `charge` Charge, `sprint` Sprint, `watch` Overwatch, `snipe` 8x Overwatch, `retaliate` Retaliate, `dazzle` Dazzle, `laser` Laser Dot, `volley` Volley, `twin_strike` Flurry, `cqb` Point-Blank, `pry` Shove, `hand_shot` firing the blade, `breathe` Catch Breath, `guard` Guard, `power_shock` Overcharge |
+
+When a preview shows what would happen from another tile, `distance` and the `x` and `y` of both people are for that tile. When a burst is previewed, every shot is asked with the health and pain from before the attack. In the real attack, later shots see a target already hit by the earlier ones.
+
+### Dictionary of a person
+
+`who` and `vs` both look like this:
+
+| Key | Type | What it is |
+|---|---|---|
+| `id` | `int` | The person's number |
+| `ours` | `bool` | Whether they are on the player's side |
+| `kind` | `string` | Who it is, see the next table. The player is `player` |
+| `x`, `y` | `int` | Which tile they are on |
+| `hp`, `max_hp` | `int` | Health and maximum health |
+| `pain` | `int` | Pain, 0 to 100 |
+| `down` | `bool` | Whether they are down |
+| `states` | dictionary | Your states on this person: state name to a dictionary of fields. States of other mods are not visible |
+
+- **Outside a room**: `max_hp` and `max_stamina` are also asked on the route map, and `who` then has only `ours`, `pain` and `states`.
+- **In `before_down`**: there is no `hp` or `pain`.
+- **When the person is not known**: `who` has only `ours`. If your function covers both sides, check `ContainsKey` before reading other keys.
+
+| `kind` | Who |
+|---|---|
+| `rat`, `rat_meat` | Rat, Meat Rat |
+| `thief`, `thief_knife` | Thief with a club, with a knife |
+| `thief_gun10`, `thief_gun22` | Thief with a 10mm pistol, with a .22 pistol |
+| `thief_carrier` | Carrier |
+| `scavenger`, `scav_raider` | Scav, Raider Scav |
+| `cartel_melee`, `cartel_gun` | Cartel Soldier with a melee weapon, with a gun |
+| `merc_melee`, `merc_gun` | Upper district mercenary with a melee weapon, with a gun |
+
+## Reference: register_state
+
+Registers a state. This only tells The Long Night that the state exists; putting it on someone is a separate step.
+
+```csharp
+register_state(string source, string name, Dictionary<string, object> options)
+```
+
+| Field | Type | If omitted | What it does |
+|---|---|---|---|
+| `ends` | See the next table | Required | When it comes off by itself |
+| `on` | `"unit"` or `"room"` | `"unit"` | Whether it goes on a person or on the room |
+| `fields` | dictionary: name to integer | No fields | Fields and their starting values. With a decimal, the whole state is refused |
+| `badge` | localization key | Not shown | Text on the status chip. The same key plus `_tip` is the tooltip. In both, `{0}`, `{1}` stand for the field values, in alphabetical order of field name |
+
+| `ends` | When it comes off | For room states |
+|---|---|---|
+| `"turn_end"` | The player ends the turn | Yes |
+| `"acted"` | This person has acted. On the player, when the turn ends. A round in which an enemy is stunned or in too much pain to act does not count, and the state stays | No |
+| `"round"` | All enemies have acted, end of the round | Yes |
+| `"room"` | The player leaves this room | Yes |
+| `"trip"` | This trip ends | No |
+
+When the time comes, your functions for that moment run first, and then the state comes off.
+
+There are three ways to put a state on:
+
+| Where | Use | On whom |
+|---|---|---|
+| Outside moment functions, such as in `nightrun:arrived` | `put_state` | The player, or this room |
+| In a moment function | `set_state` from `ctx` | Anyone, or this room |
+| In a fire function | `Status`, see [Fire Modes](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Fire_Modes.md#status) | An enemy just hit |
+
+## Reference: put_state and drop_state
+
+`put_state` puts a state on the player (or this room). If it is already on, only the fields you give are changed. `drop_state` takes it off.
+
+```csharp
+bool put_state(string source, string name, Dictionary<string, object> vars)
+bool drop_state(string source, string name)
+```
+
+- **`vars`**: field name to integer. With `null`, a new state starts with the registered values, and one that is already on keeps its fields. They are not reset.
+- **Only your own states** can be changed.
+- **Returns `true`**: done.
+- **Returns `false`**: the state was never registered; the player is not on a Night Run; an action is being carried out, or you called it in a moment function (use `set_state` there); or it is a room state and the player is not in a room. `drop_state` also returns `false` when the state was not on.
+
+## Reference: register_moment
+
+Registers a moment function.
+
+```csharp
+register_moment(string source, string name, string moment, Dictionary<string, object> options, Action<Dictionary<string, object>> act)
+```
+
+| Parameter | What to write |
+|---|---|
+| `source` | Your mod ID |
+| `name` | A name you pick. `tell` uses it to find text in the localization table |
+| `moment` | Which moment, see the next table |
+| `options` | See the table after that. Can be `null` if you need none |
+| `act` | The function to call, which receives a `ctx` |
+
+### Which moments there are
+
+| Moment | When it is called | `who` |
+|---|---|---|
+| `turn_start` | The player's turn begins, AP already dealt out | The player |
+| `round_start` | The round begins, once per round, after `turn_start` | None |
+| `turn_end` | The player ended the turn, and enemies have not acted yet | None |
+| `acting` | An enemy is about to act. Not called for one who is stunned or in too much pain to act | That enemy |
+| `acted` | An enemy has acted | That enemy |
+| `unit_end` | End of the round, once for everyone still up, the player included | That person |
+| `round_end` | End of the round, after every `unit_end` | None |
+| `stepped` | Someone moved one tile | The one moving |
+| `before_down` | Health reached 0, but the person is not down yet. Called for both sides | The one going down |
+| `downed` | An enemy went down. Not called for the player | That enemy |
+
+- **Order within a round**: `turn_start`, `round_start`, the player acts, `turn_end`, `acting` and `acted` for each enemy, `unit_end`, `round_end`.
+- **On entering a room**: `turn_start` and `round_start` of the first round are called right away.
+- **`before_down`**: The Long Night's own ways to survive, such as Smelling Salts, go first. If one is used, your function is not called. If your function leaves the person with more than 0 health, they stay up and functions of later mods are not called.
+- **After the fight is over**: nothing is called.
+
+### Moment options
+
+| Field | Type | If omitted | What it does |
+|---|---|---|---|
+| `state` | Same as `state` for modifiers | No state needed | Called only while `who` has this state. The three moments without `who` can only use a room state |
+| `when` | `Func<Row, bool>` | Always called. Required for `stepped` and `before_down` | Your function is called only if this returns true. It can read the same keys as `ctx`, without `preview` and the actions |
+| `walks` | string array | All kinds of movement | `stepped` only. Which kinds of movement it covers |
+
+For `before_down`, `when` should return true only if you really keep the person up. The Long Night uses the answer to preview whether pellets pass through them.
+
+Values for `walks`:
+
+| Movement | Who is moving |
+|---|---|
+| `mine` | The player, moving or charging |
+| `move` | An enemy moving as planned |
+| `run` | An enemy charging |
+| `alarm` | Someone going to the alarm |
+| `haul` | Someone hauling goods |
+| `burrow` | Someone digging underground |
+| `patrol` | Someone on patrol |
+| `wander` | Someone wandering |
+| `check` | A Checker on their loop |
+| `look` | Someone coming to look at a disturbance |
+
+## Reference: ctx
+
+The dictionary a moment function receives. After the function returns it no longer works.
+
+### What you can read
+
+| Key | Type | When it is there | What it is |
+|---|---|---|---|
+| `moment` | `string` | Always | Which moment |
+| `preview` | `bool` | Always, but not in `when` | Whether this is a trial run |
+| `round` | `int` | Always | Which round it is |
+| `room` | dictionary | Always | Your states on this room: state name to fields |
+| `who` | dictionary | Not in `round_start`, `turn_end` and `round_end` | [Dictionary of a person](#dictionary-of-a-person) |
+| `from`, `to` | dictionary with `x`, `y` | `stepped` only | The tile left and the tile entered |
+| `cell` | `int` | `stepped` only | Which tile of this move, counted from 0 |
+| `walk` | `string` | `stepped` only | Kind of movement, same names as `walks` |
+
+These values are from when your function was called and do not follow your actions. For current values, use `look` or `get_state`.
+
+### Actions
+
+All are `Func<Row, Row>`. Call them with `Do(ctx, action, args)` from step 2. Numbers must be integers; decimals and text count as not given.
+
+For `target`, write a person's number, or the dictionary from `who` or `look`. Without it the target is `who`, except for `tell`, where it is nobody. In moments without `who` you must give a `target`, or nothing happens.
+
+| Action | Input | Returns | What it does |
+|---|---|---|---|
+| `look` | Nothing | `units`: `Row[]` | Looks at everyone in the room, see the table below |
+| `roll` | `chance` out of a thousand, 0 to 1000 | `yes`: `bool` | Rolls a chance. 300 is 30% |
+| `sound` | `x`, `y`, `noise` | Empty | Makes a noise on a tile. `noise` is explained below |
+| `get_state` | `name`, `target` | `has`: `bool`; `vars`: dictionary | Whether a state is on, and its fields. Without the state, `vars` is empty |
+| `set_state` | `name`, `target`, `vars` | `ok`: `bool` | Puts a state on. If it is already on, only the fields you give are changed |
+| `drop_state` | `name`, `target` | `ok`: `bool` | Takes a state off. False if it was not on |
+| `heal` | `amount` 0 to 9999, `target` | `done`: `int`, the actual amount | Restores health up to the maximum. For the player, the combat log says so |
+| `lose_hp` | `amount` 0 to 9999, `target` | `ok`: `bool` | Takes health off, ignoring armor. At 0 the person goes down as usual |
+| `add_pain` | `amount` -9999 to 9999, `target` | `done`: `int`, the actual amount | Adds pain; negative takes it off |
+| `add_ap` | `amount` -99 to 99, `target` | `done`: `int`, the actual amount | Adds AP; negative takes it off, down to 0. Works only on the player and returns 0 for enemies |
+| `revive` | `hp`, 1 to maximum health, 1 if omitted | `ok`: `bool` | Leaves the one going down with this much health. Only in `before_down` |
+| `stop` | Nothing | `ok`: `bool` | See below |
+| `tell` | `target`, `amount` | `ok`: `bool` | Writes to the combat log and shows floating text, see below |
+
+- **Room states**: `get_state`, `set_state` and `drop_state` ignore `target`.
+- **`noise`**: 1 carries 3 tiles, 2 and 3 carry 6, and 4 or more fills the room. Walls halve it. Whoever hears it notices the player. There is a sound only if someone within 10 tiles of the source is not yet fighting the player. A tile outside the map makes no sound.
+- **`stop`**: no later function is called at this moment, your own included. In `acting`, the enemy does nothing this round. In `stepped`, an enemy stops on this tile and does nothing more this round. It does not stop the player from moving.
+- **`tell`**: the keys are the name of the moment plus `.log` (combat log) and `.float` (text above the head). If one is missing, that part is not shown. `{0}` is the name of `who`, `{1}` the name of `target`, and `{2}` the `amount`.
+- **Losing health and gaining pain are not logged by themselves.** Use `tell` to let the player know.
+- **How often**: one call of your function can use at most 100 actions. If your actions set off other moment functions, those can use at most 1000 between them.
+
+For each person, `look` returns:
+
+| Key | Type | What it is |
+|---|---|---|
+| `id` | `int` | The person's number |
+| `ours` | `bool` | Whether they are on the player's side |
+| `x`, `y` | `int` | Which tile they are on |
+| `down` | `bool` | Whether they are down |
+| `hp` | `int` | Health |
+| `armor` | `int` | Durability left on their armor, all pieces together |
+| `aiming` | `int` | Number of the person they are aiming at, 0 for nobody |
+
+## Reference: stat_fields
+
+Lists in code which keys a number gives and which segments it accepts, as name to description.
+
+```csharp
+var fields = ModHelper.Lookup<Func<string, Dictionary<string, string>>>("nightrun", "stat_fields");
+if (fields != null)
+    foreach (KeyValuePair<string, string> kv in fields("damage")) UnityEngine.Debug.Log(kv.Key + ": " + kv.Value);
+```
+
+With the name of a number you get its keys, plus `(seg)`, `(ways)` and `(items)`, which say what it accepts. With `null` or an unknown name you get the list of all numbers.
+
+## Troubleshooting
+
+The Long Night writes the reason to `%USERPROFILE%\AppData\LocalLow\Questing Goose Studio\Probably Stolen\ModData\nightrun\probe_latest.txt`. Open it in Notepad and search for `登记` ("register"). The log is in Chinese only. Each line starts with `[登记] your mod 的 name：`, which the table leaves out. The same line is written only once.
+
+| Line in the log | Why | What to do |
+|---|---|---|
+| `没有 XX 这个数，只有 …，不收`<br>There is no number XX, refused | The name of the number is wrong | Check [numbers you can change](#reference-numbers-you-can-change) |
+| `没有 XX 这个时机，只有 …，不收`<br>There is no moment XX, refused | The name of the moment is wrong | Check [which moments there are](#which-moments-there-are) |
+| `seg 在 XX 上只收 …，不收`<br>XX accepts only these for seg, refused | This number does not have that segment | Use one of those listed in the log |
+| `ways 在 XX 上没有 YY，丢掉`<br>XX has no situation YY, dropped | This number does not have that situation | The other situations still count. If `ways 一种都不剩，不收` (none left, refused) follows, the whole modifier was refused |
+| `XX 不看手上拿着什么，没有 items，不收`<br>XX does not look at hands, refused | This number does not accept `items` | Remove `items` and use `state` |
+| `state 要状态名，或 [状态名, 变量, 等于几]，不收`<br>state needs a name, or name, field and value, refused | The array does not have three entries, or the third is not an integer | Write `new object[] { "charm", "left", 1 }` |
+| `没有 XX 这一项，不看它`<br>There is no option XX, ignored | The name of an option is wrong | Check the options table. The other fields still count |
+| `值要一个整数、[分子, 分母]（只有乘段收）或一个函数，不收`<br>The value must be an integer, a fraction (mul only) or a function, refused | You wrote a decimal, or the function has the wrong type | Write an integer, or `new Func<Row, Row>(…)` for a function |
+| `值 超了，照 100 算`<br>The value is too large, 100 is used | It is above the limit | Make it smaller |
+| `返回的 XX 不是整数，不收这一键`<br>The returned XX is not an integer, ignored | The function returned a decimal or text | Return an `int` |
+| `返回的 XX 不认识（add 段只收 value），不收这一键`<br>The returned XX is unknown (add accepts only value), ignored | `add` and `late` need `value`, `mul` needs `pct` | Return that key |
+| `ends 必填，只收 turn_end、acted、round、room、trip，不收`<br>ends is required, refused | `ends` is missing or wrong | Add it |
+| `房间的状态没有 acted、trip，不收`<br>Room states have no acted or trip, refused | `on` is `room` and you used one of these | Use `turn_end`, `round` or `room` |
+| `fields 要一张“名字 → 整数”的表，不收`<br>fields must map names to integers, refused | A field has a decimal, or it is not a dictionary | Use integers only |
+| `stepped 必填 when：先问清要不要动手才走得到函数，不收`<br>stepped requires when, refused | `when` is missing. `before_down` has the same line | Add `when` |
+| `when 要 Func<Dictionary<string, object>, bool>，不收`<br>when must be a Func, refused | `when` has the wrong type | Write `new Func<Row, bool>(…)` |
+| `没登记过状态 XX，不做`<br>State XX was never registered, skipped | The state name in an action is wrong, or the state was refused | Make the names match, and fix the state's own error first |
+| `没登记过这种状态，不做`<br>This state was never registered, skipped | The state name in `put_state` or `drop_state` is wrong | Same as above |
+| `正在做动作，put_state、drop_state 不收；时机函数里用 ctx 的 set_state`<br>An action is being carried out, refused; use set_state from ctx | You called `put_state` in a moment function | Use `set_state` |
+| `不在夜行里，put_state、drop_state 不收`<br>Not on a Night Run, refused | The player has not reached a site yet | Call it in `nightrun:arrived` |
+| `房间的状态进了房间才放得了，不收`<br>Room states need a room, refused | The player is on the route map | Use `set_state` in `round_start` |
+| `没登记过变量 XX，不写`<br>Field XX was never registered, not set | The field is not in `fields` | Add it when registering. This line starts with `[登记] your mod:state name：` |
+| `出错，这间房剩下的不叫它：…`<br>Error, not called again in this room | Your function threw; the error name follows | Fix the function. Often it reads `vs` or `distance` when they are missing |
+| `出错，这一次不算：…`<br>Error, ignored this time | Your function threw during a preview | Same as above |
+| `动作调得太多，停在这里`<br>Too many actions, stopped here | A loop in the function never ends | Make the loop end |
+| `函数返回以后又用它的 ctx，不做`<br>ctx was used after the function returned, skipped | You kept `ctx` and used it later | Use it only inside the function |
+| `名字里不能有冒号、竖线、换行，不收`<br>No colons, vertical bars or line breaks in names, refused | `name` or the mod ID contains one of these | Change it |
+| `正在跑登记的函数，不收`<br>A registered function is running, refused | You register something inside your function | Move it to `ModHook.OnModItemDirectoryInit` |
+| `[登记枪] …：打着仗不能登记，不收`<br>Cannot register during a fight, refused | Registered too late, the player is already in a room | Same as above |
+
+Nothing in the log, but something is wrong:
+
+| What you see | Why |
+|---|---|
+| A modifier or moment never does anything | The state or field name in `state` is wrong or was never registered. This is not logged |
+| A function for `round_start`, `turn_end` or `round_end` is never called | `state` names a person's state. These three moments have no `who` and look only at room states |
+| An action has no effect | A number was a decimal such as `2.0`, which counts as not given, or the moment has no `who` and you gave no `target` |
+| The row is a key such as `rifle_hit` | The key is not in your localization table, or `source` is not your mod ID |
+| The hit preview has no row for the modifier | The collapsed preview has no breakdown; hold Left Shift. Damage modifiers have no row there, so look at the damage itself. After firing, the shot report has the row |
+| `tell` shows nothing | Your localization table has no key made of the moment's name plus `.log` or `.float` |
+| The state is gone on the next trip | `trip` lasts one trip. Put it on again in `turn_start`, as in [step 2](#step-2-3-only-while-carrying-a-charm) |
+
+# Sites
+
+Add a site of your own to the objective board. You write its route map, its rooms, and the people and loot inside. Available from The Long Night 0.3.7 (interface version 3).
+
+**When to use it**: you want players to have one more place to go, or you want your own items to come from somewhere.
+
+**When not to**: if you only want to change hit chance, damage or AP, or add a rule to every site, see [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md).
+
+**What you end up with**: after closing the store, open the Night Run objective board and click "Next page" at the bottom left of the cross-section. There is one more station on the map. Its card shows the site name and "From: your mod's name", and players can pick it on nights when it is open.
+
+## What a site is made of
+
+The whole site is one dictionary that you hand to The Long Night with `register_site`. Functions are registered separately and are optional.
+
+| Part | Fields | What it is | Where it shows in the game |
+|---|---|---|---|
+| Text and picture | `name`, `who`, `dangers`, `loot_text`, `story`, `picture` | Site name, three lines of intel, a short description, a picture | The card and the intel on the objective board |
+| What kind of place it is | `tier`, `people` and others | Danger tier, and who any extra people are | Skulls on the card; reinforcements after an alarm |
+| Route maps | `maps` | Where the rooms are, how they connect, where you enter and leave | The route map after you set out |
+| Room layouts | `rooms` | Walls, containers and people in each room | The battle screen once you enter a room |
+| Loot | `loot` | What containers hold and what an exit adds | Searching containers; leaving |
+| Gauntlet | `boss` | Extra boss health, guaranteed drops | The room marked "Gauntlet" on the route map |
+| Functions | registered with `register_site_moment` | Do something on departure, before a room, or when the trip ends | Depends on what you write |
+
+A room on the route map is called a station. A station only says what kind of room it is and which group of layouts it uses. The layouts themselves are in `rooms`, sorted into groups. A group can hold several, and one is drawn on departure.
+
+Vigilance, scouting, the schedule, tonight's conditions, challenges and standing all follow The Long Night's own rules. You do not write them. At your site, high vigilance only makes the loot cheaper. It adds no people.
+
+## Your first site: the Old Depot
+
+This site is part of the sample mod. The full code is in [GuideSite.cs](https://raw.githubusercontent.com/Eric-szh/nightrun/main/sample_mod/GuideSite.cs). The four pieces of code in steps 1 to 4 follow one another and form a single function, `Depot()`.
+
+### Step 1: Text and picture
+
+```csharp
+static Row Depot()
+{
+    return new Row
+    {
+        { "source", "yourmod" },              // your mod ID
+        { "name", "yourmod:depot_name" },     // text is always "mod ID:localization key"
+        { "who", "yourmod:depot_who" },
+        { "dangers", "yourmod:depot_dangers" },
+        { "loot_text", "yourmod:depot_loot" },
+        { "story", "yourmod:depot_story" },
+        { "picture", "yourmod:depot_card" },  // Textures/Items/depot_card.png
+        { "tier", 0 },
+        { "people", "scavengers" },
+```
+
+Every localization key is written as `"mod ID:key"`, where the part after the colon is a key in your own table. Add these lines to `Localization/en.csv`, and the same keys to `zh.csv`:
+
+```text
+depot_name,"Old Depot"
+depot_who,"Scavengers"
+depot_dangers,"Possible alarms"
+depot_loot,"Parts, medicine"
+depot_story,"An abandoned transfer depot, now held by scavengers."
+depot_thanks,"Old Depot: someone remembers the favor"
+goods_parts,"Parts"
+```
+
+- **Keep the text short**: one or two lines for `depot_story`, one line each for `depot_who`, `depot_dangers` and `depot_loot`. Longer text makes the card taller, and it covers stations on the cross-section. Check every language you ship.
+- **Picture**: save it as `Textures/Items/depot_card.png`. The sample is 518×294, the same size as The Long Night's own. The card only shows the middle of the picture, so keep the subject there.
+
+### Step 2: Draw the route map
+
+This map has three stations, left to right:
+
+```text
+column  0      1          2         3          4
+row 1  [E0]--[0 clear]--[1 rest]--[2 fetch]--[X0]
+```
+
+```csharp
+{ "maps", new[] { new Row
+    {
+        { "id", "main" },
+        // entry -> 0 clear -> 1 rest -> 2 fetch (core) -> exit
+        { "stations", new[]
+            {
+                new Row { { "col", 1 }, { "row", 1 }, { "kind", "clear" }, { "danger", 1 }, { "rooms", "yard" } },
+                new Row { { "col", 2 }, { "row", 1 }, { "kind", "rest" } },
+                new Row { { "col", 3 }, { "row", 1 }, { "kind", "fetch" }, { "danger", 2 }, { "rooms", "store" }, { "core", true } },
+            }
+        },
+        { "entries", new[] { new[] { 0, 1 } } },
+        { "exits", new[] { new Row { { "col", 4 }, { "row", 1 }, { "goods", "parts" } } } },
+        { "links", new[]
+            {
+                new Row { { "a", "E0" }, { "b", 0 } },
+                new Row { { "a", 0 }, { "b", 1 } },
+                new Row { { "a", 1 }, { "b", 2 } },
+                new Row { { "a", 2 }, { "b", "X0" } },
+            }
+        },
+    } }
+},
+```
+
+- `col` and `row` are where it is drawn, counted from 0.
+- From top to bottom, the entries in `stations` are station 0, station 1 and station 2. `links` uses these numbers.
+- `"E0"` is the first entry in `entries`, and `"X0"` is the first exit in `exits`.
+- `core` marks the core room, the most valuable room on the map.
+
+### Step 3: Draw the rooms
+
+```csharp
+{ "rooms", new Row
+    {
+        { "yard", new[] { new Row { { "map", new[]
+            {
+                "..........C",
+                "..h...w....",
+                "P.........E",
+                "....h..s...",
+                "...........",
+            } } } }
+        },
+        { "store", new[] { new Row { { "map", new[]
+            {
+                "......#...",
+                "..h...D..M",
+                "P.....#...",
+                "....s.#..C",
+                "......#...",
+            } } } }
+        },
+    }
+},
+```
+
+`"yard"` and `"store"` are group names, the same ones the stations use in `rooms`. Each character is one tile. `P` is where the player comes in, `C` a container, `M` the target container the player has to search, `h` half cover, `#` a wall, and `D` a door. `s` and `w` are scavengers, and `E` is the exit on the other side. For all of them, see [Characters you can use](#characters-you-can-use).
+
+### Step 4: Loot
+
+```csharp
+        { "loot", new Row
+            {
+                { "common", new Dictionary<string, int> { { "screwdriver", 30 }, { "wire", 20 }, { "yourmod.sealed_parcel", 20 } } },
+                { "good", new Dictionary<string, int> { { "metal_ingot", 20 }, { "common_medical", 20 } } },
+                { "hot", new Dictionary<string, int> { { "surgery_tool", 10 } } },
+                { "jackpot", new Dictionary<string, int> { { "portable_water_purifier", 1 } } },
+                { "classes", new Row
+                    {
+                        { "parts", new Row { { "name", "yourmod:goods_parts" }, { "items", new[] { "screwdriver", "wire", "metal_ingot" } } } },
+                    }
+                },
+                { "prices", new Dictionary<string, int> { { "yourmod.sealed_parcel", 45 } } },   // your own items need a price
+            }
+        },
+    };
+}
+```
+
+- There are four tiers, from ordinary to rare: `common`, `good`, `hot` and `jackpot`. For each item, the game first rolls the tier, then draws one item from that tier.
+- The number after an item is its weight. The common tier has `screwdriver` 30, `wire` 20 and the parcel 20, 70 in total, so the chance that the first draw is a `screwdriver` is 30 in 70, about 43%.
+- `classes` lists the classes of goods an exit can give. The exit in step 2 has `parts` as its `goods`, which refers to the key `parts` here.
+- `yourmod.sealed_parcel` is an item of the sample mod's own. It has to be added to the game with `dir.Add` first, as in [SampleMod.cs](https://raw.githubusercontent.com/Eric-szh/nightrun/main/sample_mod/SampleMod.cs).
+
+### Step 5: Register it and find it on the board
+
+```csharp
+private static void RegisterDepot()
+{
+    var site = ModHelper.Lookup<Action<string, Row>>("nightrun", "register_site");
+    if (site == null) return;                        // The Long Night is missing or older than 0.3.7
+    site("yourmod.depot", Depot());                  // Site ID: mod ID, a dot, a name
+}
+```
+
+Call it inside `ModHook.OnModItemDirectoryInit`, together with the code that adds your items.
+
+Build, restart the game, load a test save, close the store, open the objective board, and click "Next page (1/2)" at the bottom left of the cross-section.
+
+- If the map shows "Old Depot" with "From: your mod's name" to its right, it works. The Long Night's log has a line `[地点登记] 收下 yourmod.depot` (site accepted).
+- A grey station marked "Closed" is fine too. Only three sites are open each night, and yours is drawn together with The Long Night's own. Look again the next night, or double-click the item "Inside Line" in the store to open the site on a night you choose.
+- If the station is missing, see [Troubleshooting](#troubleshooting).
+
+### Step 6: Add three functions
+
+You can skip this step. Together, the sample's three functions do this: on departure, pick one room and put two more people in it; cut the power when the player enters that room; give 1 standing with the lower levels for walking out.
+
+`ctx` is a dictionary The Long Night gives you. It holds values you can read and actions you can call. This small helper calls an action:
+
+```csharp
+static Row Do(Row ctx, string act, Row args) { return ((Func<Row, Row>)ctx[act])(args); }
+```
+
+```csharp
+// On departure: pick a room, add two people, remember which
+static void Depart(Row ctx)
+{
+    var open = new List<int>();
+    foreach (Row room in (Row[])ctx["rooms"]) if ((string)room["kind"] != "rest") open.Add((int)room["id"]);
+    int id = open[(int)Do(ctx, "pick", new Row { { "n", open.Count } })["at"]];
+    Do(ctx, "extra_people", new Row { { "room", id }, { "n", 2 } });
+    Do(ctx, "trip_set", new Row { { "name", "guarded" }, { "value", id + 1 } });   // unset reads as 0, so store id + 1
+}
+```
+
+```csharp
+// Before a room: cut the power in that one
+static void RoomSetup(Row ctx)
+{
+    int guarded = (int)Do(ctx, "trip_get", new Row { { "name", "guarded" } })["value"] - 1;
+    if ((int)((Row)ctx["room"])["id"] == guarded) Do(ctx, "dark", null);
+}
+```
+
+```csharp
+// End of the trip: walking out gives 1 standing with the lower levels
+static void TripEnd(Row ctx)
+{
+    if ((string)ctx["way"] == "left") Do(ctx, "add_rep", new Row { { "faction", "lower" }, { "n", 1 }, { "name", "yourmod:depot_thanks" } });
+}
+```
+
+Register them in the same place as step 5:
+
+```csharp
+private static void RegisterDepotMoments()
+{
+    var moment = ModHelper.Lookup<Action<string, string, string, string, Row, Action<Row>>>("nightrun", "register_site_moment");
+    if (moment == null) return;
+    moment("yourmod", "guard", "yourmod.depot", "depart", null, Depart);
+    moment("yourmod", "power", "yourmod.depot", "room_setup", null, RoomSetup);
+    moment("yourmod", "thanks", "yourmod.depot", "trip_end", null, TripEnd);
+}
+```
+
+On your next trips, one room has two more people and no power. After you walk out, the standing part of the summary window has one more line: "Old Depot: someone remembers the favor".
+
+## Recipes
+
+Every piece of code here is from the sample mod's [SiteExamples.cs](https://raw.githubusercontent.com/Eric-szh/nightrun/main/sample_mod/Examples/SiteExamples.cs). `Depot()` is the dictionary of the site above.
+
+### Add a second route map
+
+```csharp
+private static Row BackMap()
+{
+    return new Row
+    {
+        { "id", "back" },                            // Must differ from "main", the first map
+        { "stations", new[]
+            {
+                new Row { { "col", 1 }, { "row", 0 }, { "kind", "clear" }, { "danger", 1 }, { "rooms", "yard" } },
+                new Row { { "col", 1 }, { "row", 2 }, { "kind", "fetch" }, { "danger", 1 }, { "rooms", "store" } },
+                new Row { { "col", 2 }, { "row", 1 }, { "kind", "fetch" }, { "danger", 2 }, { "rooms", "store" }, { "core", true } },
+            }
+        },
+        { "entries", new[] { new[] { 0, 0 }, new[] { 0, 2 } } },
+        { "exits", new[] { new Row { { "col", 3 }, { "row", 1 }, { "goods", "parts" } } } },
+        { "links", new[]
+            {
+                new Row { { "a", "E0" }, { "b", 0 } },
+                new Row { { "a", "E1" }, { "b", 1 } },
+                new Row { { "a", 0 }, { "b", 2 } },  // Across, then down
+                new Row { { "a", 1 }, { "b", 2 } },
+                new Row { { "a", 2 }, { "b", "X0" } },
+            }
+        },
+    };
+}
+```
+
+Put both in `maps`: the one from step 2 and `BackMap()`. Each trip draws one of them with equal chances.
+
+This map has two entries. One is drawn as the way in, and the other becomes an exit for that trip. Leaving through it adds no goods.
+
+### Add a side branch and a shortcut
+
+A side branch is a station the player can skip on the way to the core room. A shortcut is a link that opens for good once the player has beaten this map's core room. The game calls it the Maintenance Shaft.
+
+```text
+column  0      1          2         3         4
+row 0         [3 side]·····shortcut····+
+                 |                     :
+row 1  [E0]--[0 clear]--[1 rest]--[2 core]--[X0]
+```
+
+```csharp
+private static Row MapWithShortcut()
+{
+    return new Row
+    {
+        { "id", "main" },
+        { "stations", new[]
+            {
+                new Row { { "col", 1 }, { "row", 1 }, { "kind", "clear" }, { "danger", 1 }, { "rooms", "yard" } },
+                new Row { { "col", 2 }, { "row", 1 }, { "kind", "rest" } },
+                new Row { { "col", 3 }, { "row", 1 }, { "kind", "fetch" }, { "danger", 2 }, { "rooms", "store" }, { "core", true } },
+                new Row { { "col", 1 }, { "row", 0 }, { "kind", "fetch" }, { "danger", 1 }, { "rooms", "store" }, { "side", true } },   // The side branch
+            }
+        },
+        { "entries", new[] { new[] { 0, 1 } } },
+        { "exits", new[] { new Row { { "col", 4 }, { "row", 1 }, { "goods", "parts" } } } },
+        { "links", new[]
+            {
+                new Row { { "a", "E0" }, { "b", 0 } },
+                new Row { { "a", 0 }, { "b", 1 } },
+                new Row { { "a", 1 }, { "b", 2 } },
+                new Row { { "a", 2 }, { "b", "X0" } },
+                new Row { { "a", 0 }, { "b", 3 } },  // The normal link to the side branch
+                new Row { { "a", 3 }, { "b", 2 }, { "kind", "shortcut" } },   // The shortcut: side branch straight to the core room
+            }
+        },
+    };
+}
+```
+
+On the first visit, the way to the core room goes through the clear room and the rest room. After beating it once, the player can go there straight from the side branch.
+
+A map with a shortcut must have a core room. Every station must be reachable by normal links alone, so the link from station 0 to the side branch cannot be left out.
+
+### Add a Gauntlet
+
+A Gauntlet is a room with a boss. Beating it opens challenges and expert difficulty at this site, and beating it again on expert opens master difficulty. At a site without a Gauntlet, these stay locked.
+
+```csharp
+// Goes last in stations, so it is station 3
+private static Row GauntletStation()
+{
+    return new Row { { "col", 3 }, { "row", 2 }, { "kind", "clear" }, { "danger", 3 }, { "rooms", "den" }, { "boss", true } };
+}
+
+// Goes in links: entered from the core room
+private static Row GauntletLink()
+{
+    return new Row { { "a", 2 }, { "b", 3 } };
+}
+
+// Goes in rooms, under the group name "den"
+private static Row[] GauntletRooms()
+{
+    return new[]
+    {
+        new Row { { "map", new[]
+            {
+                "...........",
+                "...h....b..",
+                "P......B..M",
+                "...h....b..",
+                "..........C",
+            } }
+        },
+    };
+}
+
+// The site's boss field
+private static Row GauntletSettings()
+{
+    return new Row
+    {
+        { "hp_expert", 10 },
+        { "hp_master", 20 },
+        { "extras", new Dictionary<string, int> { { "yourmod.sealed_parcel", 1 } } },   // One always drops
+        { "gun_mods", new[] { "rds", "laser" } },    // One of the two always drops
+    };
+}
+```
+
+- The first two go into the map from step 2, the third into `rooms`, and the last one is the site's `boss` field.
+- At most one per map. Its `kind` is `clear`, and it cannot also be the core room. It always counts as a side branch.
+- The boss is `B` (camp boss) or `R` (meat rat), and a site can only use one of the two. You can also leave the boss out, but then `hp_expert` and `hp_master` are not allowed.
+- On normal difficulty only the first `b` appears, counted from top to bottom and left to right. Do not start a patrol on a later one.
+- On normal difficulty, at most 2 rats come out of the holes in a Gauntlet with `R`, whatever `holes` says. On expert and master they keep coming as long as the meat rat is alive, regardless of `holes`.
+
+### Add a sneak room
+
+The player completes it by reaching the exit on the other side, with no need to fight.
+
+```csharp
+// The station: kind is sneak
+private static Row HallStation()
+{
+    return new Row { { "col", 1 }, { "row", 1 }, { "kind", "sneak" }, { "danger", 1 }, { "rooms", "hall" } };
+}
+
+// Goes in rooms, under the group name "hall"
+private static Row[] HallRooms()
+{
+    return new[]
+    {
+        new Row
+        {
+            { "private", true },                     // Someone's home
+            { "patrols", new[] { new[] { 9, 1, 12, 1 } } },   // The person at column 9, row 1 walks to column 12 and back
+            { "map", new[]
+                {
+                    "......#......C",
+                    "..h...#..s....",
+                    "......#.......",
+                    "P............E",
+                    "...#......h...",
+                    "...#..s.......",
+                    "...#..........",
+                }
+            },
+        },
+    };
+}
+```
+
+- The layout needs an `E`.
+- With `private` set to true, people who have noticed the player but have not attacked yet turn hostile when they see a container being opened.
+- To make theft cost standing, also give the site an `owner`. `"lower"`, for example, is the lower levels. `private` alone costs nothing.
+
+### Put in your own items and set the odds
+
+```csharp
+private static Row OwnLoot()
+{
+    return new Row
+    {
+        { "common", new Dictionary<string, int> { { "wire", 30 }, { "yourmod.sealed_parcel", 10 } } },   // The first common item is wire 75% of the time and a parcel 25%
+        { "good", new Dictionary<string, int> { { "metal_ingot", 1 } } },
+        { "hot", new Dictionary<string, int> { { "surgery_tool", 1 } } },
+        { "jackpot", new Dictionary<string, int> { { "portable_water_purifier", 1 } } },
+        { "tier_basis", new[] { 5000, 3500, 1300, 200 } },   // Common 50%, good 35%, hot 13%, jackpot 2%
+        { "per_box", new[] { 2, 3, 5 } },            // Container 2, target 3, core room target 5
+        { "classes", new Row
+            {
+                { "parts", new Row { { "name", "yourmod:goods_parts" }, { "items", new[] { "wire", "yourmod.sealed_parcel" } } } },
+            }
+        },
+        { "prices", new Dictionary<string, int> { { "yourmod.sealed_parcel", 45 } } },
+    };
+}
+```
+
+- **Repeats get rarer**: each time an item is drawn, its weight is halved for the rest of the trip, so the items in a tier even out over time. Water, food and bandages are not halved. A container holds at most 2 of the same item, and a trip has at most 1 jackpot item.
+- The four numbers in `tier_basis` must add up to 10000. The default is 60%, 30%, 9% and 1%.
+- Outside the core room and the Gauntlet, the odds of the three better tiers are reduced further, to 75% by default. A 35% good tier becomes about 26%, and the difference goes to the common tier. Set `normal_tier_pct` to 100 to turn this off.
+- The Long Night uses the price in `prices` for vigilance and challenges. What the player sells the item for comes from the item itself. Items The Long Night already has a price for do not need one.
+
+### Scatter junk, add alarms, change the art
+
+```csharp
+private static void Decorate(Row site)
+{
+    site["ground_junk"] = 3;                         // 3 pieces of junk on the floor of every room
+    site["alarm_pct"] = 30;                          // Each eligible room has a 30% chance of an alarm
+    site["look"] = "den";                            // Another set of cover and container art
+    site["ambience"] = "dumping_ground";             // The dumping ground's ambience
+}
+```
+
+Call it before you register: `var depot = Depot();`, then `Decorate(depot);`, then hand `depot` to `register_site`.
+
+Junk means things like empty bottles and glass shards, which players can pick up and throw to draw people away. Clear, fetch and sneak rooms can have an alarm, but the Gauntlet cannot, and the room needs a suitable free tile next to a wall.
+
+### Put two more people in one room
+
+```csharp
+private static void GuardTheCore(Row ctx)
+{
+    foreach (Row room in (Row[])ctx["rooms"])
+        if ((bool)room["core"]) Do(ctx, "extra_people", new Row { { "room", room["id"] }, { "n", 2 } });
+}
+```
+
+Register it on `depart`. The extra people are the kind you set in the site's `people`, placed on floor tiles far from the entrance. In a crowded room, not all of them may fit.
+
+### Keep scouting and the real trip the same
+
+After a perfect stealth trip, the next trip to that site is scouted: before leaving, the objective board shows who is in each room and what the containers hold. To do that, The Long Night runs your functions ahead of time and runs them again on the real trip. Both runs must give the same result.
+
+So use only `roll` and `pick` for anything random. They give the same results for the same trip and room every time.
+
+```csharp
+// Registered on depart: on 30% of trips the people are on guard
+private static void DecideMood(Row ctx)
+{
+    bool wary = (bool)Do(ctx, "roll", new Row { { "chance", 300 } })["yes"];   // 300 in a thousand
+    Do(ctx, "trip_set", new Row { { "name", "wary" }, { "value", wary ? 1 : 0 } });
+}
+
+// Registered on room_setup: follow the stored number
+private static void ApplyMood(Row ctx)
+{
+    if ((int)Do(ctx, "trip_get", new Row { { "name", "wary" } })["value"] == 1) Do(ctx, "wary", null);
+}
+```
+
+With `Random`, the current time, or a saved number that changes in between, the player sees one thing and meets another.
+
+### Change standing based on how the trip went
+
+```csharp
+private static void Reputation(Row ctx)
+{
+    bool left = (string)ctx["way"] == "left";
+    int rooms = ((int[])ctx["done"]).Length;         // How many rooms were completed
+    if (left && rooms >= 3) Do(ctx, "add_rep", new Row { { "faction", "lower" }, { "n", 2 }, { "name", "yourmod:depot_thanks" } });
+}
+```
+
+Register it on `trip_end`. `name` is the text of the extra line in the summary window. By default, one trip adds at most 15 standing per faction, and at most 5 with security. Players can change this in the mod settings. Anything above the cap is lost, and the `added` you get back is what was really added.
+
+### Remember a number between trips
+
+```csharp
+private static void CountTrips(Row ctx)
+{
+    int trips = ModHelper.GetModDataInt("yourmod", "depot_trips", 0);
+    ModHelper.SetModDataInt("yourmod", "depot_trips", trips + 1);
+}
+```
+
+Register it on `trip_end`. Numbers stored with `trip_set` are gone when the trip ends. To keep one, save it with the vanilla `SetModDataInt`.
+
+## Drawing a route map
+
+- **Columns and rows**: both count from 0, up to 20. Stations, entries and exits cannot share a spot.
+- **How links bend**: a link is straight if both ends are in the same row or column. Otherwise it goes across first, then down or up.
+
+From `a` at the top left to `b` at the bottom right, there are four ways:
+
+```text
+hv          vh          hvh         vhv
+a---+       a           a-+         a
+    |       |             |         +---+
+    b       +---b         +-b           b
+```
+
+`mid` sets where the middle part of `hvh` or `vhv` runs, in half steps: 5 means column (or row) 2.5.
+
+- **Not allowed**: a link that passes through another station, entry or exit, and two links that share the same stretch. Two links leaving one station in the same direction count as sharing.
+- **Three kinds of link**:
+
+| `kind` | In the game |
+|---|---|
+| `normal` | Always open |
+| `rubble` | A cave-in. The first time through, the player chooses: force through and maybe get hurt, or clear it with a tool that may break |
+| `shortcut` | The Maintenance Shaft. Open for good after this map's core room has been beaten |
+
+- **Each exit has exactly one link.** The player can leave from it when standing in the room it links to, once that room is completed. Leaving this way adds goods of the class in `goods`; how many is the first number in `per_box`.
+- **Each entry has at least one link.** If you write several, one is drawn on departure. A player who has scouted the site chooses.
+
+The five kinds of room, and when each counts as completed:
+
+| `kind` | Name in the game | Completed when | The layout needs |
+|---|---|---|---|
+| `clear` | Clear | No enemies are left, including rats still in their holes | |
+| `fetch` | Retrieve | Every target container `M` has been searched | At least one `M` |
+| `sneak` | Sneak | The player reaches the `E` on the other side | An `E` |
+| `trade` | Trade | Everyone waiting to trade has been given something, or is down | People waiting to trade, `w` |
+| `rest` | Rest | On entering. Restores some health, and fills food and water | No layout; leave out `rooms` |
+
+## Drawing a layout
+
+One string per row, all the same length, at most 40 rows of 40 characters.
+
+Positions count from 0, column first, then row. In this layout, `s` is at column 4, row 3, which is `4, 3` in a patrol:
+
+```text
+column  0123456789
+row 0   ......#...
+row 1   ..h...D..M
+row 2   P.....#...
+row 3   ....s.#..C
+row 4   ......#...
+```
+
+- **Everything must be reachable**: from `P`, the player must be able to walk to every floor tile and next to every container. Doors count as passable, locked ones too.
+- **Patrols**: each entry in `patrols` has four numbers: start column, start row, end column, end row. Someone must stand at the start, and the end cannot be a wall.
+- **Rat holes**: `o` is a hole, and `holes` is how many rats are still inside. Without an `o`, `holes` does nothing.
+- **Several layouts in a group**: one is drawn with equal chances on departure. Several stations can use the same group.
+
+### Characters you can use
+
+| Character | Meaning |
+|---|---|
+| `.` | Floor |
+| `h` | Half cover |
+| `#` | Full cover, wall |
+| space | Outside the room |
+| `P` | Where you come in, exactly one |
+| `E` | Exit on the other side: reinforcements arrive here and enemies flee here; at most one, required in sneak rooms |
+| `D` | Door |
+| `L` | Locked door |
+| `o` | Rat hole |
+| `C` | Container |
+| `M` | Target container |
+| `r` | Rat |
+| `s` | Scavenger |
+| `w` | Armed scavenger |
+| `t` | Thief |
+| `k` | Thief with a knife |
+| `g` | Thief with a gun |
+| `m` | Mercenary, melee |
+| `p` | Mercenary, pistol |
+| `a` | Mercenary, SMG |
+| `i` | Mercenary, rifle |
+| `v` | Mercenary, shotgun |
+| `j` | Mercenary, sniper rifle |
+| `I` | Mercenary, service rifle |
+| `H` | Mercenary, heavy |
+| `y` | Cartel, melee |
+| `q` | Cartel, gun |
+| `R` | Meat rat, boss rooms only |
+| `B` | Camp boss, boss rooms only |
+| `b` | The camp boss's crew, boss rooms only |
+
+What the table does not make clear:
+
+- **`w` is a scavenger waiting to trade with the player**, with no special weapon. He does not challenge the player, and does not attack unless the player starts it. A trade room needs him; with only other people in the room, there is no one to trade with.
+- **`s`, `y` and `q` challenge the player first** and attack a little later. While they have not noticed the player, they do not stop a clear room from being completed. Hurting a scavenger costs standing with the lower levels, and hurting the cartel costs standing with the black market.
+- **`t`, `k`, `g` and mercenaries attack as soon as they notice the player.** Use them when a room has to be fought through. The clear room in the Old Depot only has `s` and `w`, so a player who comes in unnoticed can leave right away.
+- **`B` and `b` are hostile from the start.**
+- Upper and lower case mean different things for `s` and `S`, `r` and `R`, `b` and `B`, `h` and `H`, `i` and `I`. `S` cannot be used.
+- You cannot place your own enemies yet.
+
+## The three moments
+
+A moment is a point at which The Long Night calls your function. You name it when you call `register_site_moment`.
+
+| Moment | When it is called | What it is for |
+|---|---|---|
+| `depart` | On departure, right after the map and layouts are drawn | Decide what this trip is like and store a few numbers |
+| `room_setup` | Before every room entry, except rest rooms. Leaving and coming back calls it again, with `first` set to false | Change the room using the stored numbers |
+| `trip_end` | When a trip ends, after standing has been worked out. Walking out, going down and giving up all count | Change standing, write your own save data |
+
+`depart` and `room_setup` are also called at other times. `preview` is true then, and it is not a real trip:
+
+| When | How often |
+|---|---|
+| The dry run at registration | 24 times per route map for `depart`, and 24 times per room for `room_setup`, rest rooms excepted |
+| The site is scouted and selected on the objective board | Once each, and again whenever something like challenges or vigilance changes |
+| Departing for a scouted site | One extra run for the route map, besides the real one |
+
+So do not open windows, write save data or hand out items in these two. If you have to, check `(bool)ctx["preview"]` first and skip when it is true. `trip_end` is called once per trip and never ahead of time.
+
+- **Storing numbers**: all functions of a site can read what `trip_set` stored. For example, `depart` stores `guarded` and `room_setup` reads it.
+- **Changing values in `ctx` does nothing.** They are copies. Only the actions change the game.
+- **`ctx` only works during that one call.** Saving it and calling an action later has no effect.
+- **If your function throws**: it is logged and not called again on this trip. What it already did stays, and the site keeps working. If it throws during registration, the site is accepted without that function.
+- **At most 500 actions per call.** Past that it is stopped. An endless loop that calls no action freezes the game, and The Long Night cannot stop it.
+- **Several functions on one moment** are called in the order you registered them.
+
+## Names you cannot change after release
+
+| Name | What happens if you change it |
+|---|---|
+| The site ID, such as `yourmod.depot` | Gauntlet records, vigilance and shortcuts all start over |
+| A route map's `id` | Shortcuts opened on that map close again |
+
+Everything else can change: text, group names, class keys, function names. When a site's contents change, players lose their scouting of it and have to scout again. Changing only the code inside a function does not affect scouting.
+
+When a player disables your mod, the site disappears from the objective board. Its records stay in the save and are used again once the mod is back on.
+
+## What is checked at registration
+
+After a save loads, The Long Night does a dry run of every site on all three difficulties, a little each frame so the game does not freeze. A site registered during a trip waits until the trip is over.
+
+**One problem rejects the whole site.** The log says which map, station or layout it was. There are only three exceptions, where the site is still accepted:
+
+- A field name that does not exist is ignored.
+- An item ID the game does not have is dropped. If that empties a tier or a class of goods, the whole site is rejected.
+- A room group that no station uses is dropped.
+
+What is checked:
+
+- Fields: all required ones are there, with the right type and in range.
+- Maps: the rules in [Drawing a route map](#drawing-a-route-map). From every entry, normal links must reach every station and at least one exit.
+- Layouts: the rules in [Drawing a layout](#drawing-a-layout). Exactly one `P`, at most one `E`.
+- Loot: at least one item in each of the four tiers, with a weight of 1 or more. Items The Long Night has no price for need one in `prices`.
+
+## Reference: register_site
+
+Registers a site.
+
+```csharp
+register_site(string id, Dictionary<string, object> site)
+```
+
+| Parameter | What to pass |
+|---|---|
+| `id` | The site ID, `"mod ID.name"`. The name may only use lowercase letters, digits, `_` and `-` |
+| `site` | The site's dictionary; its fields are in the next section |
+
+- **Where to call it**: `ModHook.OnModItemDirectoryInit`.
+- **Registering twice**: for the same ID, the last one counts. If the last one is rejected, the earlier one is removed too.
+- **Changing the dictionary after registering** does nothing, because The Long Night keeps a copy. Register again instead.
+
+## Reference: site fields
+
+All types are built-in .NET types:
+
+- Numbers are whole numbers. A decimal such as `1.5` rejects the site.
+- Each level is a `Dictionary<string, object>`. Tables from item to number, such as `common`, `prices` and `extras`, can be a `Dictionary<string, int>`.
+- Lists can be arrays or `List`. `tier_basis` and `per_box` must be `int[]`.
+- true and false are `bool`.
+- Localization keys are all written as `"mod ID:key"`.
+
+To list these fields from code, use `site_fields`. It returns field name → description.
+
+**The site**
+
+| Field | What to write |
+|---|---|
+| `source` | Required: Your mod id, exactly as in manifest.xml |
+| `name` | Required: Site name, a localization key |
+| `who` | Required: The Occupants line on the objective board, a localization key |
+| `dangers` | Required: The Threats line, a localization key |
+| `loot_text` | Required: The Loot line, a localization key |
+| `story` | Required: The paragraph under the name, a localization key |
+| `tier` | Required: Danger tier, 0 to 3 |
+| `people` | Required: Who reinforcements and extra people are: scavengers, thieves, cartel or mercs |
+| `maps` | Required: One or more route maps |
+| `rooms` | Required: Room groups: group name to its layouts |
+| `loot` | Required: Loot |
+| `source_name` | Mod name to show, defaults to your mod's own name |
+| `picture` | Card picture as "mod_id:picture", from Textures/Items in your mod; a plain block if left out |
+| `deck` | Which deck it is drawn on: lower (default) or upper |
+| `sweep` | true = sweep (criminals and pests), false = infiltration (default) |
+| `owner` | Which faction owns the goods: lower, upper, security, black_market, revolution; none if left out |
+| `look` | Art set: common (default), den (different cover and containers) or cartel (different floor, walls, cover and containers) |
+| `ambience` | Name of a vanilla ambience track, none if left out |
+| `alarm_pct` | Percent of eligible rooms with an alarm, default 0; at most 100 |
+| `ground_junk` | Pieces of junk on the floor, default 0; at most 50 |
+| `boss` | Boss room settings; if present, some station must have boss = true |
+
+- **`tier`** is the number of skulls on the card. It does not make enemies stronger. At 1 or more, the trip uses up food and water. At 0, it only does after the player has been to the Thieves' Den.
+- **`people`** has four values. `scavengers` are `s`, `thieves` are thieves with a pipe, `t`, and `cartel` are cartel members with melee weapons, `y`. `mercs` are mercenaries armed in the same proportions as the ones in that layout, or with pistols if it has none.
+- **`sweep`** only changes whether the card says "Clear-Out" or "Infiltration".
+- **`owner`**: taking goods from a `private` room counts as stealing from this faction and costs standing with it.
+- **`ambience`** can be `dumping_ground`, `commissary` or `dr_jackson` (the inventor).
+- **`deck`**: one page of the objective board holds four sites on the lower deck and one on the upper deck. The rest go to the next page.
+
+**One map in `maps`**
+
+| Field | What to write |
+|---|---|
+| `id` | Required: Map name, unique within the site, lowercase letters, digits and _ only; it is part of a save key, so never change it after release |
+| `stations` | Required: Stations, one dictionary each |
+| `links` | Required: Links, one dictionary each |
+| `entries` | Required: Entry positions: a list of [column, row], 1 to 10; column and row at most 20 |
+| `exits` | Required: Exits, one dictionary each |
+
+**One station in `stations`**
+
+| Field | What to write |
+|---|---|
+| `col` | Required: Column on the map, from 0, at most 20 |
+| `row` | Required: Row on the map, from 0, at most 20 |
+| `kind` | Required: clear, fetch, rest, sneak or trade |
+| `danger` | Danger, 1 to 4; required except for rest |
+| `rooms` | Which room group to draw the layout from; required except for rest |
+| `core` | Core room, default false |
+| `side` | Side branch, default false |
+| `boss` | Boss room, default false; at most one per map, must be clear, always a side branch |
+
+- **`danger`** is the number of skulls on the route map card. It is only shown to the player and does not change enemies.
+- **`core`** does four things: target containers use the third number in `per_box`; `core_hot` hot items are guaranteed; beating it opens the shortcut; and when tonight's conditions add people, this room gets them first. Mark one per map.
+- **`side`** puts "Side" on the route map card.
+
+**One link in `links`**
+
+| Field | What to write |
+|---|---|
+| `a` | Required: One end: a station number from 0, or "E0" for an entry, "X1" for an exit |
+| `b` | Required: The other end, same format |
+| `kind` | normal (default), rubble, or shortcut (opens after the core room is beaten); links to an entry or exit must be normal |
+| `path` | How the line bends from a to b: hv (default), vh, hvh, vhv |
+| `mid` | Where the middle part of hvh or vhv runs, in half cells: 5 means column (row) 2.5 |
+
+**One exit in `exits`**
+
+| Field | What to write |
+|---|---|
+| `col` | Required: Column on the map, at most 20 |
+| `row` | Required: Row on the map, at most 20 |
+| `goods` | Required: Which class of goods it gives, a name from loot.classes |
+
+**One layout in `rooms`**
+
+| Field | What to write |
+|---|---|
+| `map` | Required: One string per row, all the same length; see the character list; at most 40 rows of 40 characters |
+| `private` | Someone's home: opening containers counts as theft, default false |
+| `holes` | Rats still waiting in the holes, default 0; at most 50 |
+| `patrols` | Patrols: a list of [x1, y1, x2, y2]; someone must stand at the start |
+
+**`loot`**
+
+| Field | What to write |
+|---|---|
+| `common` | Required: Common tier: item id to weight; weights in one tier add up to at most 20000, same for the tiers below |
+| `good` | Required: Good tier |
+| `hot` | Required: Hot tier |
+| `jackpot` | Required: Jackpot tier |
+| `junk` | Junk, default none |
+| `junk_pct` | Percent chance of junk, taken out of the common tier's odds and never larger than them; default 0 |
+| `tier_basis` | Odds of the four tiers, four numbers adding up to 10000, default 6000, 3000, 900, 100 |
+| `per_box` | Items per container, per target container, per target container in the core room, default 3, 4, 4; each at most 50 |
+| `core_hot` | Guaranteed hot items in the core room, default 1; at most 50 |
+| `boss_hot` | Guaranteed hot items in the boss room, default 1; at most 50 |
+| `normal_tier_pct` | Odds of better tiers in ordinary rooms, in percent, default 75; at most 100 |
+| `boss_box_less` | Items fewer per container in the boss room, default 0; at most 50 |
+| `classes` | Required: Classes of goods for the exits: name to dictionary, at least one |
+| `prices` | Item id to base price; items The Long Night already prices are ignored |
+
+- **`junk_pct`** needs `junk`. With `junk_pct` alone, no junk appears.
+- **`core_hot`** items are in the target containers of the core room, and each of those containers gets this many. Without a core room there are none.
+- **Containers in the Gauntlet**, target or not, all hold the third number in `per_box` minus `boss_box_less`, and at least 1.
+
+**One class in `classes`**
+
+| Field | What to write |
+|---|---|
+| `name` | Required: Name of the class, a localization key |
+| `items` | Required: Item ids in it |
+
+What you list in `items` also has to be in the four tiers. On leaving, goods of this class are picked from the loot table. If the table has none of them, the goods come from the whole table.
+
+**`boss`**
+
+| Field | What to write |
+|---|---|
+| `hp_expert` | Extra boss HP on expert, default 0; only R and B use it |
+| `hp_master` | Extra boss HP on master, default 0; only R and B use it |
+| `extras` | Guaranteed items: item id to count; at most 50 each |
+| `gun_mods` | One gun attachment from this list always drops |
+| `why` | One more line on the route map card, a localization key |
+
+## Reference: register_site_moment
+
+Registers a function for your own site.
+
+```csharp
+register_site_moment(string source, string name, string siteId, string moment, Dictionary<string, object> options, Action<Dictionary<string, object>> act)
+```
+
+| Parameter | What to pass |
+|---|---|
+| `source` | Your mod ID |
+| `name` | A name for this function, used in the log |
+| `siteId` | The site ID; it must be your own site |
+| `moment` | `"depart"`, `"room_setup"` or `"trip_end"` |
+| `options` | Nothing to set at present; pass `null` |
+| `act` | The function; it receives a `ctx` |
+
+- **Registering twice**: for the same site, moment and name, the last one counts.
+- **Order**: a function can be registered before its site. If the site is rejected, so is the function.
+
+## Reference: ctx
+
+Cast each value to the type in this table:
+
+| Type | Which |
+|---|---|
+| `string` | `site`, `moment`, `difficulty`, `way` |
+| `bool` | `preview`, `boss_cleared`, `first` |
+| `int` | `day` |
+| `int[]` | `done` |
+| `Dictionary<string, object>` | `standing`, `room` |
+| `Dictionary<string, object>[]` | `rooms` |
+
+The keys of `standing` are `lower` (lower levels), `upper` (upper levels), `security`, `black_market` and `revolution`. The values are `int`.
+
+One room in `rooms`:
+
+| Key | Type | What it is |
+|---|---|---|
+| `id` | `int` | The room number, which is its position in `stations` |
+| `kind` | `string` | `clear`, `fetch`, `rest`, `sneak` or `trade` |
+| `rooms` | `string` | The layout group it uses; an empty string for rest rooms |
+| `danger` | `int` | Danger |
+| `core`, `side`, `boss` | `bool` | Whether it is the core room, a side branch or the Gauntlet |
+
+**What is in `ctx`**
+
+| Key | Moment | What it is |
+|---|---|---|
+| `site` | all | Site id |
+| `moment` | all | Name of this moment |
+| `preview` | all | true = a preview (scouting or validation); do not open windows or write saves |
+| `day` | all | Day number when the trip started |
+| `difficulty` | all | normal, expert or master |
+| `standing` | `depart` | Standing by faction: faction to number |
+| `boss_cleared` | `depart` | Whether the boss room here was ever beaten |
+| `rooms` | `depart` | Rooms of this trip, one dictionary each: id, kind, rooms, danger, core, side, boss |
+| `room` | `room_setup` | The room being set up, same as one entry of rooms |
+| `first` | `room_setup` | First time in this room on this trip |
+| `way` | `trip_end` | left, shed (dropped the bag), down, or gave_up (also when no room was entered) |
+| `done` | `trip_end` | Ids of the rooms that were completed |
+
+An action is a `Func<Dictionary<string, object>, Dictionary<string, object>>`: parameters go in as a dictionary, and a dictionary comes back. `pick(n) → at`, for example, means you pass `n` and read `at` from what comes back. `yes` is a `bool`; `at`, `value` and `added` are `int`. An action without parameters accepts `null`.
+
+**Actions in `ctx`**
+
+| Action | Moment | What it does |
+|---|---|---|
+| `roll(chance) → yes` | all | Roll once; chance is per mille, 0 to 1000 |
+| `pick(n) → at` | all | Pick one of n; at is 0 to n-1 |
+| `trip_get(name) → value` | all | Read a number kept for this trip; 0 if never written |
+| `trip_set(name, value)` | all | Write a number kept for this trip; whole numbers only |
+| `extra_people(room, n)` | `depart` | Put n more people in this room, 1 to 20; not in rest rooms |
+| `log(text)` | all | Write a line to the log |
+| `wary()` | `room_setup` | The people inside are hostile from the start |
+| `dark()` | `room_setup` | The power is out in this room |
+| `add_rep(faction, n, name) → added` | `trip_end` | Add n standing (negative to take away), caps still apply; name is the localization key shown in the summary. added is what really changed |
+
+- **`roll`**: 300 is 30%, and 1000 always succeeds. Below 0 counts as 0, above 1000 as 1000.
+- **`extra_people`**: several calls for one room add up; each adds 1 to 20.
+- **`wary`**: people who have not noticed the player, or who would challenge first, are hostile from the start. Those waiting to trade, `w`, are not affected.
+- **`dark`**: people in the room notice the player from 1 tile less, and the optimal range of every gun is 1 tile shorter. The player's gun keeps its range with a light on.
+- **`add_rep`**: `faction` is one of the five keys of `standing`. `n` is 1 to 1000, or -1 to -1000. `name` is written as `"mod ID:key"`.
+- **`log`** writes `[yourmod.depot] your text`. Runs ahead of time add "（预先看）" (preview) before your text, and the dry run at registration writes nothing.
+
+To list what a moment offers from code, use `site_moment_fields`. Pass the name of the moment; it returns name → description.
+
+## Troubleshooting
+
+The Long Night writes the reason to `%USERPROFILE%\AppData\LocalLow\Questing Goose Studio\Probably Stolen\ModData\nightrun\probe_latest.txt`. Open it in Notepad and search for `地点登记` (site registration). For errors while a function runs, search for `[登记] yourmod.depot`. The log is in Chinese; the tables below give the meaning.
+
+A rejected site looks like this, with one reason per line. This one says that a required `danger` is missing, and that the parcel has no price:
+
+```text
+!! [地点登记] yourmod.depot 没收（来自 yourmod）：
+   maps[0].stations[2].danger：必填，没写
+   loot.prices：yourmod.sealed_parcel 没有价，长夜的价目表里也没有
+```
+
+`maps[0].stations[2]` is station 2 of the first map; both count from 0. `rooms.yard[0]` is the first layout in the group `yard`.
+
+The registration call:
+
+| Log line | Why | Fix |
+|---|---|---|
+| `!! [地点登记] yourmod.depot 没收：source 要写你的模组 id` (write your mod ID in source) | The dictionary has no `source` | Add it, the same as in `manifest.xml` |
+| `…没收：id 要写成 "yourmod.名字"，名字只用小写字母、数字、_、-` (the ID must be "yourmod.name", in lowercase letters, digits, _ and -) | The first part of the site ID differs from `source`, or the ID has a capital letter or one dot too many | Change the ID |
+| `source：没有启用叫 yourmod 的模组` (no enabled mod has this ID) | `source` differs from the ID in `manifest.xml` | Make them the same |
+| `…没收：正在跑你的函数，这时不收` (not accepted while your function runs) | You registered from inside one of your site functions | Move it to `ModHook.OnModItemDirectoryInit` |
+| `存档键 … 的撞了，换个 id` (save keys clash, use another ID) | Another site leads to the same save name, such as `m.x` and `expert_m.x` | Use another site ID |
+
+Fields:
+
+| Log line | Why | Fix |
+|---|---|---|
+| `[地点登记] yourmod.depot colour：没有这一栏，不管它` (no such field, ignored) | The field name is wrong. The site is still accepted | Check the tables above |
+| `tier：必填，没写` (required, missing) | The field is missing or `null` | Add it |
+| `tier：要整数，给的是 1.5（Double）` (needs a whole number) | You passed a decimal or text | Pass a whole number |
+| `loot：要一张表（Dictionary<string, object>），给的是 …` (needs a dictionary) | The dictionary has another type | Write `new Row { … }` |
+| `maps[0].stations[0].danger：要 1 到 4，给的是 5` (must be 1 to 4) | Out of range | Change the number |
+
+Route maps:
+
+| Log line | Why | Fix |
+|---|---|---|
+| `maps[0].stations[0].rooms：没有叫 "yrad" 的房间组` (no such room group) | The group names do not match | Use the same name in both places |
+| `maps[0].exits[0].goods：loot.classes 里没有 "food"` (not in loot.classes) | That class of goods does not exist | Use a key from `classes` |
+| `maps[0]：#0(1,1) 和 #1(1,1) 压在一起` (these overlap) | Two stations are in the same spot. `#0(1,1)` is station 0 at column 1, row 1 | Move one |
+| `maps[0]：线 … 从 #1(2,1) 身上穿过` (a link passes through a station) | The link crosses another station | Change `path`, or move the station |
+| `maps[0]：线 … 和线 … 叠在同一段上` (two links share a stretch) | Two links run along the same stretch | Give one of them another `path` |
+| `maps[0]：从 E0 走普通的线，走不到 #3(1,0)` (not reachable by normal links) | Only rubble or a shortcut leads there | Add a normal link |
+| `maps[0].exits[0]：要正好一条线，现在是 0 条` (needs exactly one link) | The exit has no link, or several | Keep exactly one |
+| `maps[0]：有检修通道就要有一站 core，它靠核心房打通过才开` (a shortcut needs a core room) | The map has no core room | Set `core` on a station |
+
+Layouts and loot:
+
+| Log line | Why | Fix |
+|---|---|---|
+| `rooms.yard[0]：第 1 行 10 个字，第 0 行 11 个，要一样长` (rows must be the same length) | One row is short | Fill it up |
+| `rooms.yard[0]：第 0 行有“x”，不认识这个字` (unknown character) | The character is not in the table | See [Characters you can use](#characters-you-can-use) |
+| `rooms.yard[0]：第 0 行有“d”，这个字没开放（…）` (character not available) | The Long Night uses it itself | Use another one |
+| `rooms.yard[0]：从入口走不到 箱子 …` (container not reachable) | Walls close it off | Open a way |
+| `rooms.yard[0]："B"（营地头儿，只许放在难关房）` (Gauntlet only) | An ordinary room has `R`, `B` or `b`, or shares its group with the Gauntlet | Give the Gauntlet its own group |
+| `rooms.hall[0].patrols[0]：起点 (9,1) 上没有人` (no one at the start) | The patrol position is off | Count from 0, column first |
+| `[地点登记] yourmod.depot loot.common：没有 wrie 这样东西，划掉` (no such item, dropped) | The item ID is wrong, or the item is not in the game yet. The site is still accepted | Correct the ID |
+| `loot.hot：一样都不剩，每档至少一样` (nothing left in this tier) | Every item in this tier was dropped | Correct the IDs, or add an item |
+| `boss：没有一站写了 boss = true` (no station has boss = true) | The `boss` field is there, but no map has a Gauntlet | Set `boss` on a station, or remove the field |
+
+Functions:
+
+| Log line | Why | Fix |
+|---|---|---|
+| `!! [地点登记] yourmod.depot 的函数 yourmod:guard@depart 不接：depart 抛了 …` (function not accepted, it threw) | Your function threw during the dry run. The site is still accepted | The error name follows; fix the function |
+| `[登记] yourmod.depot 的 yourmod:guard@depart：抛了异常，这一趟不再叫它：…` (threw, not called again this trip) | It threw during a trip | Fix the function |
+| `[登记] …：动作调得太多，停在这里` (too many actions, stopped) | More than 500 actions in one call | Check your loops |
+| `[登记] …：extra_people：没有这间房，或这间房里不打仗，不做` (no such room, or no fighting there) | The room number is wrong, or it is a rest room | Use the `id` from `rooms`, and skip rooms whose `kind` is `rest` |
+| `[登记] …：add_rep 的 name 要写成 "模组 id:键"，不做` (write name as "mod ID:key") | The mod ID and colon are missing | Write `"yourmod:depot_thanks"` |
+| `[登记] …：函数返回以后又用它的 ctx，不做` (ctx used after the function returned) | You saved `ctx` and used it later | Use it only inside the function |
+
+Nothing in the log, but something is off:
+
+| What you see | Why |
+|---|---|
+| No "地点登记" in the log at all | Your registration code never ran. The mod is not enabled, or `Lookup` returned `null` |
+| The card shows text like `yourmod:depot_name` | The part after the colon is not in your localization table |
+| The card picture is a plain dark block | The picture is not in `Textures/Items/`, or its name is wrong. A wrong picture name is not logged |
+| The player meets something other than what scouting showed | A function uses something random besides `roll` and `pick`, or reads a number that changes |
+| A clear room can be left right away | It only has people who challenge first or wait to trade, see [Characters you can use](#characters-you-can-use) |
+
+# Queries and Messages
+
+Ask The Long Night something from code, or get told when a Night Run starts and ends. Queries and messages are available from The Long Night 0.3.1. `read_config` and the functions that list fields are available from 0.3.7 (interface version 3).
+
+**When to use it**: your mod should react to a Night Run. For example, show a gun's Night Run damage in your own window, or hold back a popup while the player is on a Night Run.
+
+**When not to**: to change Night Run numbers, register instead. See [Home](https://nightrun-wiki.pages.dev/en/Gun_Mod_Compatibility_Guide.md#three-ways-to-connect).
+
+| What you want to know | Use |
+|---|---|
+| Whether The Long Night is there and new enough | [api_version](#api_version) |
+| Whether the player is on a Night Run | [in_run](#in_run) |
+| Whether the player is in a Night Run room | [in_battle](#in_battle) |
+| Whether an item is a gun the player can use on a Night Run | [is_gun](#is_gun) |
+| A gun's Night Run damage, hit chance, magazine and so on | [gun_stats](#gun_stats) |
+| What The Long Night adds to an item's tooltip | [item_tooltip](#item_tooltip) |
+| How many people a weapon has taken down | [weapon_kills](#weapon_kills) |
+| The value of one of The Long Night's settings | [read_config](#read_config) |
+| Which fields a registration takes | [Functions that list fields](#functions-that-list-fields) |
+| When a Night Run starts and ends | [Messages](#messages) |
+
+One function works the other way round: when your mod changes a gun, call [gun_changed](#gun_changed) to tell The Long Night.
+
+## Ask once
+
+Every query takes the same three steps: get the function, check for `null`, call it.
+
+```csharp
+private static void PrintGun(GameItem gun)
+{
+    var stats = ModHelper.Lookup<Func<GameItem, Row>>("nightrun", "gun_stats");
+    if (stats == null) return;                           // The Long Night is not there
+    Row s = stats(gun);
+    if (s == null) return;                               // This item is not a gun
+    Debug.Log("[yourmod] damage " + s["damage"] + ", shots " + s["shots"]);
+}
+```
+
+`Row` is short for `Dictionary<string, object>`. Declare it at the top of the file: `using Row = System.Collections.Generic.Dictionary<string, object>;`.
+
+The examples on this page are in [QueryExamples.cs](https://raw.githubusercontent.com/Eric-szh/nightrun/main/sample_mod/Examples/QueryExamples.cs) in the sample mod.
+
+### What it means when Lookup returns null
+
+`ModHelper.Lookup` is part of the game. When it cannot find something it returns `null` without an error. There are five possible reasons:
+
+| Why it is `null` | What to do |
+|---|---|
+| The player does not have The Long Night, or has not enabled it | Normal. Skip |
+| The Long Night is too old to have this function | Normal. Skip |
+| You called too early, before The Long Night loaded | Call it in `ModHook.OnModItemDirectoryInit` or later, not in `Init` |
+| The name is misspelled | Copy it from this page. Names are lowercase with underscores |
+| The type in the angle brackets is wrong | Copy the signature from each entry. Every type has to match |
+
+A `null` from `Lookup` is not the same as a `null` from the function itself. `gun_stats`, for example, returns `null` when you hand it an item that is not a gun. The example checks for both.
+
+### Check the version first
+
+`api_version` returns an integer. It goes up by one when functions or fields are added. Existing ones are never renamed or removed. It is 3 now.
+
+```csharp
+private static bool NightRunReady()
+{
+    var version = ModHelper.Lookup<Func<int>>("nightrun", "api_version");
+    return version != null && version() >= 3;            // False without The Long Night, or below 3
+}
+```
+
+Below 3, skip the Night Run part and add your own items as usual:
+
+```csharp
+private static void Register(ModItemDirectory dir)
+{
+    // Add your own items as usual; this does not affect them
+    if (!NightRunReady()) return;                        // Below 3, skip the Night Run part
+    // Register guns, fire modes and sites here
+}
+```
+
+- **If you only use one or two functions**, you do not need the version. Checking `Lookup` for `null` is enough.
+- **If you use a field that was added later**, check the version. An older version has the function but does not know the field, and only writes a line to the log.
+
+## Reference: queries
+
+You can call all of them at any time, not only during a Night Run. Only `gun_changed` changes anything. The rest just read.
+
+### api_version
+
+Returns the interface version.
+
+```csharp
+Func<int>
+```
+
+- **Returns**: an integer, 3 now.
+- **Example**: see [Check the version first](#check-the-version-first).
+
+### in_run
+
+Whether the player is on a Night Run.
+
+```csharp
+Func<bool>
+```
+
+- **Returns**: true from the moment the player arrives and the objective board opens, through the route map, the rooms and the summary. False once they are back in the store.
+
+```csharp
+private static bool OnNightRun()
+{
+    var inRun = ModHelper.Lookup<Func<bool>>("nightrun", "in_run");
+    return inRun != null && inRun();
+}
+```
+
+### in_battle
+
+Whether the player is in a Night Run room, the screen with tiles where they walk and shoot.
+
+```csharp
+Func<bool>
+```
+
+- **Returns**: true in a room, also after every enemy is down and the player has not left yet. False on the objective board and the route map.
+
+```csharp
+private static bool InRoom()
+{
+    var inBattle = ModHelper.Lookup<Func<bool>>("nightrun", "in_battle");
+    return inBattle != null && inBattle();
+}
+```
+
+### is_gun
+
+Whether The Long Night treats an item as a usable gun.
+
+```csharp
+Func<GameItem, bool>
+```
+
+| Parameter | What to pass |
+|---|---|
+| 1st | The item |
+
+- **Returns**: true for a gun. False for anything else, and for `null`.
+- For what counts as a gun, see [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md).
+
+```csharp
+private static bool UsableGun(GameItem item)
+{
+    var isGun = ModHelper.Lookup<Func<GameItem, bool>>("nightrun", "is_gun");
+    return isGun != null && isGun(item);
+}
+```
+
+### gun_stats
+
+A gun's Night Run numbers, the same ones the tooltip and the gun stats panel show.
+
+```csharp
+Func<GameItem, Dictionary<string, object>>
+```
+
+| Parameter | What to pass |
+|---|---|
+| 1st | The gun |
+
+- **Returns**: a dictionary with the keys below. Every key is always there, so you do not need to check for it.
+- **Keys added in 0.3.7**: `shot_ap`, `single_ap`, `modes`, `suppresses`, `overflow_pct`, `overflow_unaimed`, `bolt_ap`, `cells`, `cell_per_shot` and `care_loss`. To support older versions of The Long Night, check that the interface version is 3.
+- **Returns `null`** when the item is not a gun, or is `null`.
+- **Changing the dictionary** does not change the gun. To change a gun's numbers, use `register_gun`, see [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md).
+
+**Example**: the total damage of one burst if everything hits.
+
+```csharp
+private static int FullBurstDamage(GameItem gun)
+{
+    var stats = ModHelper.Lookup<Func<GameItem, Row>>("nightrun", "gun_stats");
+    Row s = stats != null ? stats(gun) : null;
+    if (s == null) return 0;
+    int pellets = Math.Max(1, (int)s["pellets"]);        // pellets is 0 unless it is a shotgun
+    return (int)s["damage"] * (int)s["shots"] * pellets;
+}
+```
+
+With `damage` 40 and `shots` 3, it returns 120.
+
+**Firing**
+
+| Key | Type | What it is | Which guns |
+|---|---|---|---|
+| `damage` | `int` | Damage per shot. Per pellet for shotguns; at the center of the blast for grenade launchers | All |
+| `shots` | `int` | Shots per burst | All. 1 for sniper rifles and grenade launchers |
+| `pellets` | `int` | Pellets per shot | Shotguns; 0 for the rest |
+| `hit` | `int` | Base hit chance in percent. For shotguns, the percentage of pellets that hit a person at optimal range | All |
+| `range` | `int` | Optimal range, in tiles | All |
+| `falloff` | `int` | Falloff: how fast hit chance drops beyond the optimal range. Higher is faster, see [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md#how-distance-affects-hit-chance) | All |
+| `shot_ap` | `int` | AP cost of a burst | All |
+| `single_ap` | `int` | AP cost of a single shot | All. Whether it has Single is in `modes` |
+| `modes` | `string[]` | The fire modes it can switch to, as mode IDs, for example `Single`, `Burst`, `yourmod.two_shots` | All |
+| `suppresses` | `bool` | Whether bursts suppress enemies | All |
+| `overflow_pct` | `int` | When the hit chance goes over its cap, the extra damage in percent for each point over | All |
+| `overflow_unaimed` | `bool` | Whether that also counts without aiming | All |
+| `free_aims` | `int` | How many aims per turn cost no AP | All |
+| `bolt_ap` | `int` | AP to work the bolt, 0 when there is no bolt to work | Bolt-action sniper rifles; 0 for the rest |
+
+**Magazine and maintenance**
+
+| Key | Type | What it is | Which guns |
+|---|---|---|---|
+| `caliber` | `int` | Caliber number, for example 762. If the player changed the caliber in The Long Night's settings, this is the changed one | All |
+| `caliber_unadapted` | `bool` | True when The Long Night does not know the caliber and uses 10mm numbers | Can be true for new calibers |
+| `magazine` | `int` | Rounds in a full magazine. Guns that run on energy cells ignore it and go by the charge left in the cell | All |
+| `reload_cost` | `int` | AP to reload | All |
+| `cells` | `bool` | Whether it runs on energy cells | All |
+| `cell_per_shot` | `int` | Energy per shot. 0 means it depends on the kind of cell | Guns that run on energy cells |
+| `jam_permille` | `int` | Jam chance per thousand: 25 is 2.5%. Leaves out the part that comes from low maintenance | All |
+| `care` | `int` | Maintenance per thousand: 1000 is full | All |
+| `care_loss` | `int` | Maintenance lost per shot, per thousand | All |
+
+During a Night Run, `care` stays at the value it had on departure. What this trip's shots cost is added once the player is back in the store.
+
+**Size and sound**
+
+| Key | Type | What it is | Which guns |
+|---|---|---|---|
+| `kind` | `string` | Class: `Pistol`, `Smg`, `Shotgun`, `Rifle`, `Sniper` or `Mg` | All |
+| `two_handed` | `bool` | Whether it takes both hands | All |
+| `long` | `bool` | Whether it is a large gun, which is easier to notice in hand | All |
+| `bulk` | `int` | Size: the vanilla size plus the number of external attachments | All |
+| `noise` | `int` | Loudness: 0 is silent, 1 carries 3 tiles, 2 and 3 carry 6 tiles, 4 fills the room | All |
+| `suppressed` | `int` | 0 for no suppressor, 1 for a makeshift suppressor, 2 for a suppressor | All |
+| `kills` | `int` | How many people it has taken down, same as [weapon_kills](#weapon_kills) | All |
+
+**The six stats**
+
+| Key | Type | What it is |
+|---|---|---|
+| `firepower` | `int` | Firepower |
+| `accuracy` | `int` | Accuracy |
+| `recoil` | `int` | Recoil control; higher is steadier |
+| `reliability` | `int` | Reliability |
+| `ergonomics` | `int` | Ergonomics |
+| `style` | `int` | Style |
+
+All six include attachments but not the multipliers of the gun's class. For those, see [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md).
+
+### item_tooltip
+
+The part The Long Night adds at the end of an item's tooltip, the lines that start with "[Night Run]".
+
+```csharp
+Func<GameItem, string>
+```
+
+| Parameter | What to pass |
+|---|---|
+| 1st | The item; it does not have to be a gun |
+
+- **Returns**: the full expanded text without color markup, one entry per line, in the game's language.
+- **Returns an empty string** when The Long Night adds nothing, or for `null`. It never returns `null`.
+
+```csharp
+private static string NightRunText(GameItem item)
+{
+    var tooltip = ModHelper.Lookup<Func<GameItem, string>>("nightrun", "item_tooltip");
+    return tooltip != null ? tooltip(item) : "";
+}
+```
+
+### weapon_kills
+
+How many people a weapon has taken down on Night Runs. Guns and melee weapons both count.
+
+```csharp
+Func<GameItem, int>
+```
+
+| Parameter | What to pass |
+|---|---|
+| 1st | The weapon |
+
+- **Returns**: the number of people. 0 when there are none, or for `null`.
+- **Not counted**: people knocked out, scared off, downed by bleeding, or downed by something thrown.
+- **Where it is stored**: in the integer tag `nightrun.kills` on the item. It is saved with the game and stays after the item is sold or refitted. Without The Long Night you can still read it with `item.ReadTagInt("nightrun.kills")`.
+
+```csharp
+private static int Kills(GameItem weapon)
+{
+    var kills = ModHelper.Lookup<Func<GameItem, int>>("nightrun", "weapon_kills");
+    return kills != null ? kills(weapon) : 0;
+}
+```
+
+### gun_changed
+
+Tells The Long Night that a gun has changed, so that it works out the numbers again.
+
+```csharp
+Action<GameItem>
+```
+
+| Parameter | What to pass |
+|---|---|
+| 1st | The gun you changed |
+
+- **When to call it**: your mod added or removed an attachment outside the vanilla gun modding window, or changed a tag on the gun. Changes made in the vanilla window do not need it.
+- **What it does**: if the player has the gun with them on a Night Run, the next shot uses the new numbers, also in the middle of a room. The gun stats panel refreshes too.
+- **No return value**. Passing `null` does nothing.
+- **If the magazine got smaller**, rounds that no longer fit are lost.
+- **For a gun with a new caliber**, damage, noise, optimal range and falloff keep their old values for the rest of the trip.
+
+```csharp
+private static void AfterRefit(GameItem gun)
+{
+    var changed = ModHelper.Lookup<Action<GameItem>>("nightrun", "gun_changed");
+    if (changed != null) changed(gun);
+}
+```
+
+### read_config
+
+Reads one of The Long Night's settings by name, for example the AP cost of a normal attack. Read only.
+
+```csharp
+Func<string, object>
+```
+
+| Parameter | What to pass |
+|---|---|
+| 1st | The name of the setting, case-sensitive, for example `"CostAttack"` |
+
+- **Returns**: an `int`, a `bool` or a `string`, depending on the setting. Check the type before you use it.
+- **Returns `null`** when there is no such setting, and writes a line to the log.
+- Settings come and go with balance changes, so have a default of your own ready.
+
+```csharp
+private static int AttackCost()
+{
+    var read = ModHelper.Lookup<Func<string, object>>("nightrun", "read_config");
+    object v = read != null ? read("CostAttack") : null;
+    return v is int ? (int)v : 2;                        // Falls back to your own default
+}
+```
+
+`CostAttack` is the AP cost of a normal attack, 2 at the moment.
+
+### Functions that list fields
+
+The Long Night can list the fields a registration takes. Print them during development and compare them with this guide.
+
+| Function | Signature | What to pass | Returns |
+|---|---|---|---|
+| `gun_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_gun` takes |
+| `fire_mode_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields of a fire mode definition |
+| `stat_fields` | `Func<string, Dictionary<string, string>>` | The name of a number, for example `"hit"` | The keys you can use with it. With `null` or any other word, all the numbers |
+| `site_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields of a site |
+| `site_moment_fields` | `Func<string, Dictionary<string, string>>` | The name of a site moment | The keys that moment gives you |
+
+Each dictionary maps a name to a description, Chinese first and English after the vertical bar.
+
+```csharp
+private static void PrintGunFields()
+{
+    var fields = ModHelper.Lookup<Func<Dictionary<string, string>>>("nightrun", "gun_fields");
+    if (fields == null) return;
+    foreach (KeyValuePair<string, string> f in fields()) Debug.Log(f.Key + ": " + f.Value);
+}
+```
+
+## Functions for registering
+
+Get these with `Lookup` too. The page on the right explains how to use them.
+
+| Function | Signature | What it does | Page |
+|---|---|---|---|
+| `register_gun` | `Action<string, Row>` | Changes a gun's Night Run numbers | [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md) |
+| `register_with_config` | `Action<string, Action<Func<string, object>, Action<string, Row>>>` | Registers numbers that follow The Long Night's settings | [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md) |
+| `register_fire_mode` | `Action<string, string, Row, Action<Row>>` | Adds a fire mode | [Fire Modes](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Fire_Modes.md) |
+| `register_stat_line` | `Action<string, string, string, Row, object>` | Raises or lowers hit chance, damage, AP and so on | [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md) |
+| `register_state` | `Action<string, string, Row>` | Adds a state | [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md) |
+| `register_moment` | `Action<string, string, string, Row, Action<Row>>` | Does something at a certain moment | [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md) |
+| `put_state` | `Func<string, string, Row, bool>` | Puts a registered state on the player or the room | [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md) |
+| `drop_state` | `Func<string, string, bool>` | Removes it | [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md) |
+| `register_site` | `Action<string, Row>` | Adds a site | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md) |
+| `register_site_moment` | `Action<string, string, string, string, Row, Action<Row>>` | Does something when the player sets out for your site, enters a room, or finishes | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md) |
+
+## Messages
+
+The Long Night sends one message when a Night Run starts and one when it ends. Subscribe with the game's `ModHelper.OnMessage` in your mod's `Init`, once. Without The Long Night nothing arrives and nothing breaks.
+
+```csharp
+ModHelper.OnMessage(string listenerModId, string channel, Action<string, object> handler)
+```
+
+| Parameter | What to pass |
+|---|---|
+| `listenerModId` | Your own mod ID, not someone else's |
+| `channel` | `"nightrun:arrived"` or `"nightrun:left"` |
+| `handler` | The function to call. Its 1st argument is the mod that sent the message, always `nightrun`. The 2nd is the content, a `Dictionary<string, object>` |
+
+### nightrun:arrived
+
+The player has arrived and the objective board is about to open. `in_run` is already true, and no site has been picked yet.
+
+- **Content**: an empty dictionary.
+
+```csharp
+private static void ListenArrived()
+{
+    ModHelper.OnMessage("yourmod", "nightrun:arrived", (sender, payload) =>
+    {
+        Debug.Log("[yourmod] the Night Run begins");
+    });
+}
+```
+
+### nightrun:left
+
+The player has left the Night Run. `in_run` is already false.
+
+| Key | Type | What it is |
+|---|---|---|
+| `departed` | `bool` | Whether they actually set out. False if they looked at the objective board and went back |
+| `location` | `string` | The ID of the site they went to, for example `nightrun.thieves_den`. An empty string when there is none |
+| `stale` | `string` | Only there when the player loaded a save, quit to the menu or started a new game in the middle of a Night Run. Holds the reason in Chinese. `departed` is then always false and `location` always empty |
+
+When `stale` is there, the trip did not end normally and the save is back to before it. Do not count it as a trip. Check only whether the key exists, not what it says.
+
+```csharp
+private static void ListenLeft()
+{
+    ModHelper.OnMessage("yourmod", "nightrun:left", (sender, payload) =>
+    {
+        var p = (Row)payload;
+        if (p.ContainsKey("stale")) return;              // A save was loaded or the player quit to the menu; this trip does not count
+        if (!(bool)p["departed"]) return;                // Came back from the objective board without setting out
+        Debug.Log("[yourmod] back from " + p["location"]);
+    });
+}
+```
+
+## Troubleshooting
+
+The Long Night writes the reason to `%USERPROFILE%\AppData\LocalLow\Questing Goose Studio\Probably Stolen\ModData\nightrun\probe_latest.txt`. Open it in Notepad and search for the text below. The log is in Chinese.
+
+| Log line | Why | What to do |
+|---|---|---|
+| `[接口] 给别的 mod 的公开接口已挂上（版本 3）` (the public interface for other mods is ready, version 3) | The Long Night is ready. The number is the interface version | Nothing. If the line is missing, The Long Night did not load |
+| `!! [接口] gun_stats 出错（只记这一次）：…` (gun_stats failed, logged only once) | Reading the item caused an error, and the query treated it as not a gun. Each function logs only its first error | Read the error that follows. Most often the gun lacks a vanilla tag |
+| `[登记枪] read_config 没有这个配置：XX` (no such setting) | The name is misspelled, or this version no longer has the setting | Check upper and lower case, and fall back to your own default |
+
+If your own function fails when a message arrives, the reason is in `Player.log`, two folders up. Search for `message handler on 'nightrun:`.
+
+Nothing in the log, but something is off:
+
+| What you see | Why |
+|---|---|
+| `Lookup` is always `null` | See [the table above](#what-it-means-when-lookup-returns-null) |
+| `InvalidCastException` | A value from the dictionary was cast to the wrong type. Use the type in the table. `suppressed`, for example, is an `int`, not a `bool` |
+| `cannot subscribe for` | `listenerModId` is not your own mod ID |
+
+# Log Messages
+
+When a registration has no effect, or something is wrong during a Night Run, The Long Night writes the reason to its log. This page shows how to find the line and which page explains the fix.
+
+## Open the log
+
+The Long Night's log is here. Open it in Notepad:
+
+```text
+%USERPROFILE%\AppData\LocalLow\Questing Goose Studio\Probably Stolen\ModData\nightrun\probe_latest.txt
+```
+
+- It is rewritten every time the game starts and only covers the latest session.
+- The log is in Chinese, even when the game is in English. The tables in this guide give the English meaning of each line.
+- `Player.log`, two folders up, is the game's own log. Look there if your mod did not load or an item failed to create.
+
+## What to search for
+
+Search for your mod ID first, for example `yourmod`. Then look at the word in square brackets:
+
+| In brackets | What it is about | Page |
+|---|---|---|
+| `[登记枪]` | Registering a gun | [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md#troubleshooting) |
+| `[登记模式]` | Fire modes | [Fire Modes](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Fire_Modes.md#troubleshooting) |
+| `[登记]` | Modifiers, states and moments, and functions that failed while running | [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#troubleshooting) |
+| `[登记] 射击模式` | A fire function threw an exception | [Fire Modes](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Fire_Modes.md#troubleshooting) |
+| `[地点登记]` | Registering a site | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#troubleshooting) |
+| `[登记]` and your site ID | A site function threw an exception | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#troubleshooting) |
+| `[投掷物]` | Throwable tags | [Melee, Plates and Throwables](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Melee,_Plates_and_Throwables.md#troubleshooting) |
+| `[接口]` | A query failed | [Queries and Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md#troubleshooting) |
+
+Mistakes in tags on melee weapons, armor plates, and most guns and ammo are not logged. Use the Troubleshooting section of each page.
+
+## How to read a line
+
+```text
+[登记模式] yourmod.two_shots：没有 fixed_shot 这一栏，不收
+```
+
+From left to right: the kind of registration, the ID, what is wrong, and what The Long Night did about it. This one says "no field named fixed_shot, refused". The correct name is `fixed_shots`.
+
+The end of the line tells you what happened:
+
+| End of the line | Meaning |
+|---|---|
+| `不收` (refused) | The thing named before it was not registered. If that is a field, the other fields still count; if it is the whole entry, none of it does |
+| `丢掉`, `不看它`, `不管它` (dropped, ignored) | Only this item is missing. The rest still counts |
+| `按 8 算`, `照 100 算` (treated as 8, as 100) | The number was out of range and was replaced with the nearest limit |
+| `这间房剩下的不叫它` (not called again in this room) | The function threw an exception. It is off in this room and back in the next |
+
+## The log says nothing
+
+Then your registration code did not run, or it did not get The Long Night's function. Check from top to bottom:
+
+1. Does the log have `[接口] 给别的 mod 的公开接口已挂上（版本 3）` (public interface ready, version 3)? If not, The Long Night is not enabled. If the version is below 3, it is too old.
+2. Is your mod enabled in the mod list? The game has to be restarted after enabling it.
+3. Is the `.dll` in the `Mods` folder the one you just built?
+4. Is the registration inside `ModHook.OnModItemDirectoryInit`? In `Init`, The Long Night may not be loaded yet.
+5. Is the type in the angle brackets of `Lookup` exactly the one in this guide? If anything differs you get `null`, with no error.
+
+For 4 and 5, one line of logging tells you which it is:
+
+```csharp
+var gun = ModHelper.Lookup<Action<string, Row>>("nightrun", "register_gun");
+Debug.Log("[yourmod] register_gun: " + (gun != null));    // goes to Player.log
+```
+
+`True` means you have the function, `False` means you do not, and no line at all means the code did not run.
+
+## Still stuck
+
+Ask in the [guide thread](https://steamcommunity.com/workshop/filedetails/discussion/3844631228/574934781721234290/) or on [Discord](https://discord.gg/9dgCnWkU8Y). Attach `probe_latest.txt` and the code of your registration.
+
+# Versions and Requests
+
+Which names will stay the same, what is not possible yet, and how to ask for something that is missing.
+
+## Names that will not change
+
+We only add to these. Nothing is removed or renamed:
+
+- The tags in this guide, such as `nightrun.gun_class`.
+- The names of the register and query functions, and the fields a registration takes.
+- The names of the two messages and the keys inside them.
+- The four loot tables The Long Night adds to the vanilla loot tables: `nightrun.rat_storage`, `nightrun.scav_camp`, `nightrun.thieves_den` and `nightrun.cartel_stash`. Their contents change with balance.
+- The window names of the Night Run gear slots: `nightrun_left`, `nightrun_right`, `nightrun_armor`, `nightrun_armor2`, `nightrun_utility` and `nightrun_utility2`.
+- The item tag `nightrun.kills`, see [Queries and Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md).
+
+These will change, so do not use them:
+
+- `nightrun.` tags and window names that this guide does not mention. Do not read or write them.
+- `nightrun.loot_grenade_25` and `nightrun.loot_used_casing` in the loot tables. They are placeholders, not items, and cannot be spawned.
+- The Long Night's own methods. A patch on them, or a direct reference to `NightRun.dll`, may break in the next update.
+
+Numbers change with balance. The in-game tooltip is always current. To read the numbers from code, use `gun_stats`.
+
+## Interface version
+
+`api_version` returns the interface version. It goes up by one when functions or fields are added. Check it before you use something new, as shown in [Queries and Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md).
+
+| Interface version | The Long Night | What was added |
+|---|---|---|
+| 1 | 0.3.1 | Queries such as `is_gun`, `gun_stats` and `item_tooltip`, and two messages |
+| 3 | 0.3.7 | Registering guns, fire modes, modifiers, states, moments and sites. Version 2 was never released on its own; everything in it is part of this one |
+
+Tags do not depend on the interface version:
+
+| Tag | Available from |
+|---|---|
+| Revolver feed, `nightrun.gun_revolver_feed` | 0.3.2 |
+| Multi-barrel guns, `nightrun.gun_barrels`, and throwables, `nightrun.throw` | 0.3.3 |
+
+## Not possible yet
+
+| Goal | Today |
+|---|---|
+| Place your own enemies | Not yet. A site can only use people The Long Night already has |
+| A new caliber whose damage changes in steps with distance | Not yet. You can set one damage number, the optimal range, and the falloff |
+| Set the armor piercing of one caliber | Not yet. It follows the group the caliber falls into, see [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md) |
+| Act only when an enemy goes down to a certain gun, or give stamina back | Not yet. `downed` does not say who did it or with what, and there is no action that restores stamina |
+| Enemy guns that use your new caliber | Not yet. `pool_base` only takes built-in calibers, see [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md#how-attachments-work) |
+| Have your gun turn up in Night Run boxes | Not yet at The Long Night's own sites. Your own [site](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md) can list a gun in its loot |
+
+If you need one of these, ask for it as shown below.
+
+## Request something new
+
+If the interface cannot do what you want, tell me and I will look at adding it. Reply in the [guide thread](https://steamcommunity.com/workshop/filedetails/discussion/3844631228/574934781721234290/) on the Workshop, or find me on [Discord](https://discord.gg/9dgCnWkU8Y).
+
+- Requests that other mods can use too come first. Something only one mod needs is case by case, with no promises.
+- Anything added goes into this guide, and its name will not change after that.
+- I cannot add everything, or say when something will be ready. If I cannot add it, I will tell you why.
+
+These details make a request quickest to add:
+
+| What to write | Why |
+|---|---|
+| Your mod: name, mod ID, Workshop link | To try the new function with it |
+| What the player will see | Sometimes an existing function already does it |
+| What is blocking you: what you tried and what is missing | So that the new function is enough |
+| The function you want: when it calls you, what it gives you, what you need to do | It decides the name and the fields |
+| Special cases | For example a full box, loading a save, or whether previews should call you |
+
+### Sample request
+
+The mod and the numbers are made up. `box_opened` and `add_item` do not exist today.
+
+```text
+[Interface request] Call my function when a box is searched
+
+Mod: Scrap Finder, ID scrapfinder, Workshop link ...
+
+What the player will see:
+While carrying a Metal Detector, each box searched has a 10% chance of one extra metal part.
+
+What is blocking me:
+register_moment has no moment for searching a box. I tried stepped, but it only tells me which tile the player is on, not whether a box was opened.
+
+The function I want:
+A new register_moment moment, box_opened, called once when the player first searches a box.
+ctx gives me: the box position x, y and the kind of box.
+I need to: roll a chance (the existing roll works) and add an item to that box with add_item (item ID, count).
+
+Special cases:
+If the box is full, add nothing. Closing and reopening the same box does not call it again. Mouse previews do not call it.
+```
+
+## Other notes
+
+- **Compatibility written for one specific mod** is maintained case by case, with no promises. Today that covers cell swapping for Vanilla Gun Expansion's energy guns, Diet Needs, Abyssal Halo Station: Transit Quota, and Probably Stolen: Claims & Uprisings.
+- **Lin Heavy Industries** is The Long Night's exclusive partner mod. Its guns' Night Run numbers and special effects are worked out with its author.
+- **Translations**: a translation mod can add other languages to The Long Night. See [TRANSLATING.md](https://raw.githubusercontent.com/Eric-szh/nightrun/main/TRANSLATING.md).
+- **The backpack window**: The Long Night places it during a Night Run. Once another mod has moved it three times, The Long Night stops placing it until the Night Run gear window closes.
+
+# Sample mod source
+
+## SampleMod.csproj
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    编译 | Build:  dotnet build -c Release
+    游戏不在默认位置就加 | If the game is elsewhere, add:  -p:Game="D:\SteamLibrary\steamapps\common\Probably Stolen"
+    编好的整个模组在 build\ | The finished mod is in build\
+  -->
+  <PropertyGroup>
+    <Game>C:\Program Files (x86)\Steam\steamapps\common\Probably Stolen</Game>
+    <GameManaged>$(Game)\Probably Stolen_Data\Managed</GameManaged>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>YourMod</AssemblyName>
+    <RootNamespace>YourMod</RootNamespace>
+    <LangVersion>8.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <DebugType>none</DebugType>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <OutputPath>build\</OutputPath>
+  </PropertyGroup>
+
+  <!-- 只引用游戏自带的程序集，不引用长夜的 | Only the game's own assemblies, not The Long Night's -->
+  <ItemGroup>
+    <Reference Include="Assembly-CSharp"><HintPath>$(GameManaged)\Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine"><HintPath>$(GameManaged)\UnityEngine.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(GameManaged)\UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="manifest.xml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Localization\*.csv" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Textures\Items\*.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
+```
+
+## manifest.xml
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<Manifest>
+  <ID>yourmod</ID>
+  <Name>The Long Night Sample Mod</Name>
+  <Author>you</Author>
+  <ModVersion>1.0</ModVersion>
+  <Description>One gun, one fire mode and one night site for Probably Stolen: The Long Night.</Description>
+  <GameVersions>
+    <Version>1.0</Version>
+  </GameVersions>
+  <Prerequisites />
+  <Assemblies>
+    <Assembly>YourMod.dll</Assembly>
+  </Assemblies>
+  <Capabilities />
+</Manifest>
+```
+
+## SampleMod.cs
+
+```csharp
+using System;
+using NightRunSample;
+using UnityEngine;
+
+namespace YourMod
+{
+    /// <summary>
+    /// 模组的入口。物品和登记都放在 ModHook.OnModItemDirectoryInit 里：开游戏后第一次进店时跑一次。
+    /// The entry point. Items and registrations go in ModHook.OnModItemDirectoryInit, which runs once, the first time a store loads.
+    /// </summary>
+    public class SampleMod : IMod
+    {
+        public void Init(ModManifest manifest)
+        {
+            ModHook.OnModItemDirectoryInit += Register;
+            // TestGun.PutInStore();    // 试枪用：读档后往店里放一把 | For testing: puts one in your store after loading
+        }
+
+        public void OnEnable() { }
+        public void OnDisable() { }
+
+        private static void Register(ModItemDirectory dir)
+        {
+            if (dir == null) return;
+            dir.Add("yourmod.sealed_parcel", Parcel);
+            SampleGun.Register(dir);
+
+            // 没装长夜，或者版本太旧，Lookup 返回 null | Lookup returns null without The Long Night, or with an old version
+            Func<string, object> nightrun = name => ModHelper.Lookup<Delegate>("nightrun", name);
+            if (nightrun("register_site") == null || nightrun("register_site_moment") == null) { Debug.Log("[yourmod] The Long Night (interface version 3) not found"); return; }
+            GuideSite.Register(nightrun);
+        }
+
+        /// <summary>那个地点的货里有一件自己的物品 | The site's loot includes one item of our own</summary>
+        private static GameItem Parcel()
+        {
+            GameItem item = ItemDirectory.CreateEmptyItem("yourmod.sealed_parcel");
+            item.SetSpriteAndShape("Items/items_misc", "manual1");
+            item.name = ModHelper.GetLocalized("yourmod", "parcel_name");
+            item.SetValue(45);
+            return item;
+        }
+    }
+}
+```
+
+## SampleGun.cs
+
+```csharp
+using System;
+using System.Collections.Generic;
+using NightRunBuiltIn;
+using Row = System.Collections.Generic.Dictionary<string, object>;
+
+namespace YourMod
+{
+    /// <summary>
+    /// 一把 7.62 步枪，带一档自己写的射击模式。敌人也会带着它，打赢了能缴获。
+    /// A 7.62 rifle with a fire mode of its own. Enemies carry it too, so you can take one from them.
+    /// </summary>
+    internal static class SampleGun
+    {
+        private const string Rifle = "yourmod.rifle", Tap = "yourmod.tap";
+        // 火力、精准度、后坐力控制、可靠性、人机工效、风格 | firepower, accuracy, recoil control, reliability, ergonomics, style
+        private static readonly int[] Stats = { 90, 70, 60, 90, 50, 40 };
+
+        public static void Register(ModItemDirectory dir)
+        {
+            dir.Add(Rifle, Create);
+
+            // 先登模式，再把它的 id 写进枪的 modes | Register the mode, then list its id in the gun's modes
+            var mode = ModHelper.Lookup<Action<string, string, Row, Action<Row>>>("nightrun", "register_fire_mode");
+            var gun = ModHelper.Lookup<Action<string, Row>>("nightrun", "register_gun");
+            if (mode == null || gun == null) return;
+            mode("yourmod", Tap, new Row
+            {
+                { "name_key", "yourmod.tap" }, { "label_key", "yourmod.tap" }, { "tip_key", "yourmod.tap_tip" }, { "icon", "tap" }, { "ap", 3 }, { "min_shots", 2 },
+            }, DoubleTap);
+            gun(Rifle, new Row
+            {
+                { "source", "yourmod" },
+                { "gun_class", "rifle" },
+                { "one_hand", false },
+                { "damage_pct", 110 },
+                { "modes", new[] { "Single", Tap } },     // 连发总有，不用写 | Burst is always there
+                { "pool_base", new Row                    // 敌人拿的那把 | The one enemies carry
+                    {
+                        { "caliber", 762 },
+                        { "stats", Stats },
+                        { "slots", new[] { "Rail", "Magazine" } },
+                    }
+                },
+            });
+        }
+
+        /// <summary>
+        /// 先打两发：第一发打倒了人，第二发换给离你最近的人；两发都没打倒，有三成几率再补一枪。
+        /// Two shots. If the first downs the target, the second goes to the nearest enemy; if neither does, 30% for one more.
+        /// </summary>
+        private static void DoubleTap(Row raw)
+        {
+            var x = new FireContext(raw);
+            if (x.Pull(2) == 0) return;
+            bool down = x.Read(x.Shoot(x.Aim)).Down;
+            int next = down ? Nearest(x) : -1;
+            if (!down) down = x.Read(x.Shoot(x.Aim)).Down;
+            else if (next >= 0) x.Shoot(next);
+            if (!down && x.Roll(300) && x.Pull(1) > 0) x.Shoot(x.Aim);
+        }
+
+        private static int Nearest(FireContext x)
+        {
+            int best = -1, near = 9999;
+            foreach (Row u in x.Look())
+            {
+                if ((bool)u["ours"] || (bool)u["down"]) continue;
+                int dx = (int)u["x"] - (int)x.Shooter["x"], dy = (int)u["y"] - (int)x.Shooter["y"], d = dx * dx + dy * dy;
+                if (d < near) { near = d; best = (int)u["id"]; }
+            }
+            return best;
+        }
+
+        /// <summary>照原版的办法造一把枪，长夜没启用时它就是一把普通的枪 | An ordinary vanilla gun; it works without The Long Night</summary>
+        private static GameItem Create()
+        {
+            // 改枪窗口：能拖、居中、最少 5 格宽。Item1 窗口，Item2 枪托，Item3 导轨，Item4 弹匣，Item5 下挂，Item6 枪管，Item7 到 Item9 特殊
+            // The modding window: draggable, centered, at least 5 wide. Item1 window, Item2 stock, Item3 rail, Item4 magazine, Item5 underbarrel, Item6 barrel, Item7 to Item9 special
+            var window = GunModHelper.CreateGunModWindow(true, true, 5);
+            GameItem item = ItemDirectory.CreateEmptyItem(Rifle);
+            item.SetContentWindow(window.Item1);
+            item.SetSpriteAndShape("Items/items_misc", "manual1");     // 换成你自己的图 | Use your own sprite here
+            item.name = ModHelper.GetLocalized("yourmod", "rifle_name");
+            item.SetGameItemType("WEAPON");
+            item.SetGameItemType("FIREARM");
+            AudioHelper.InitGun(item);
+            // 火力、风格、可靠性、后坐力控制、人机工效、精准度、口径、可修复性、能不能改装 | firepower, style, reliability, recoil, ergonomics, accuracy, caliber, repairability, moddable
+            GunHelper.InitGun(item, Stats[0], Stats[5], Stats[3], Stats[2], Stats[4], Stats[1], 762, 100, true);
+            GunModHelper.EnableRailSlot(window.Item3);
+            GunModHelper.EnableMagazineSlot(window.Item4, "pistol_reload");     // 换弹匣的声音 | The reload sound
+            item.SetValue(300);
+            GunHelper.SetEquipmentCondition(item, ItemFeatureList.EquipmentCondition.Good);
+            return item;
+        }
+    }
+}
+```
+
+## GuideSite.cs
+
+```csharp
+using System;
+using System.Collections.Generic;
+using Row = System.Collections.Generic.Dictionary<string, object>;
+
+namespace NightRunSample
+{
+    /// <summary>
+    /// 一个最小的夜行地点：一张图三站、两张布局、三个函数。和《兼容指南》“登记地点”一节的例子是同一份。
+    /// The smallest useful night site: one map with three stations, two layouts, three functions. Same code as the example in the guide.
+    /// </summary>
+    public static class GuideSite
+    {
+        public const string ModId = "yourmod", SiteId = ModId + ".depot";
+
+        // 指南的例子从这里开始 | The guide's example starts here
+        // [site_texts]
+        static Row Depot()
+        {
+            return new Row
+            {
+                { "source", "yourmod" },              // 你的模组 ID | your mod ID
+                { "name", "yourmod:depot_name" },     // 字都写"模组 ID:字表键" | text is always "mod ID:localization key"
+                { "who", "yourmod:depot_who" },
+                { "dangers", "yourmod:depot_dangers" },
+                { "loot_text", "yourmod:depot_loot" },
+                { "story", "yourmod:depot_story" },
+                { "picture", "yourmod:depot_card" },  // Textures/Items/depot_card.png
+                { "tier", 0 },
+                { "people", "scavengers" },
+        // [/site_texts]
+                // [site_map]
+                { "maps", new[] { new Row
+                    {
+                        { "id", "main" },
+                        // 入口 -> 0 清场 -> 1 休整 -> 2 取货（核心）-> 撤离点 | entry -> 0 clear -> 1 rest -> 2 fetch (core) -> exit
+                        { "stations", new[]
+                            {
+                                new Row { { "col", 1 }, { "row", 1 }, { "kind", "clear" }, { "danger", 1 }, { "rooms", "yard" } },
+                                new Row { { "col", 2 }, { "row", 1 }, { "kind", "rest" } },
+                                new Row { { "col", 3 }, { "row", 1 }, { "kind", "fetch" }, { "danger", 2 }, { "rooms", "store" }, { "core", true } },
+                            }
+                        },
+                        { "entries", new[] { new[] { 0, 1 } } },
+                        { "exits", new[] { new Row { { "col", 4 }, { "row", 1 }, { "goods", "parts" } } } },
+                        { "links", new[]
+                            {
+                                new Row { { "a", "E0" }, { "b", 0 } },
+                                new Row { { "a", 0 }, { "b", 1 } },
+                                new Row { { "a", 1 }, { "b", 2 } },
+                                new Row { { "a", 2 }, { "b", "X0" } },
+                            }
+                        },
+                    } }
+                },
+                // [/site_map]
+                // [site_rooms]
+                { "rooms", new Row
+                    {
+                        { "yard", new[] { new Row { { "map", new[]
+                            {
+                                "..........C",
+                                "..h...w....",
+                                "P.........E",
+                                "....h..s...",
+                                "...........",
+                            } } } }
+                        },
+                        { "store", new[] { new Row { { "map", new[]
+                            {
+                                "......#...",
+                                "..h...D..M",
+                                "P.....#...",
+                                "....s.#..C",
+                                "......#...",
+                            } } } }
+                        },
+                    }
+                },
+                // [/site_rooms]
+                // [site_loot]
+                { "loot", new Row
+                    {
+                        { "common", new Dictionary<string, int> { { "screwdriver", 30 }, { "wire", 20 }, { "yourmod.sealed_parcel", 20 } } },
+                        { "good", new Dictionary<string, int> { { "metal_ingot", 20 }, { "common_medical", 20 } } },
+                        { "hot", new Dictionary<string, int> { { "surgery_tool", 10 } } },
+                        { "jackpot", new Dictionary<string, int> { { "portable_water_purifier", 1 } } },
+                        { "classes", new Row
+                            {
+                                { "parts", new Row { { "name", "yourmod:goods_parts" }, { "items", new[] { "screwdriver", "wire", "metal_ingot" } } } },
+                            }
+                        },
+                        { "prices", new Dictionary<string, int> { { "yourmod.sealed_parcel", 45 } } },   // 你自己的物品要写价 | your own items need a price
+                    }
+                },
+            };
+        }
+                // [/site_loot]
+
+        // [site_depart]
+        // 出发：抽一间多两个人，记下是哪间 | On departure: pick a room, add two people, remember which
+        static void Depart(Row ctx)
+        {
+            var open = new List<int>();
+            foreach (Row room in (Row[])ctx["rooms"]) if ((string)room["kind"] != "rest") open.Add((int)room["id"]);
+            int id = open[(int)Do(ctx, "pick", new Row { { "n", open.Count } })["at"]];
+            Do(ctx, "extra_people", new Row { { "room", id }, { "n", 2 } });
+            Do(ctx, "trip_set", new Row { { "name", "guarded" }, { "value", id + 1 } });   // 没写过是 0，所以存 id + 1 | unset reads as 0, so store id + 1
+        }
+        // [/site_depart]
+
+        // [site_room_setup]
+        // 进房前：那一间停电 | Before a room: cut the power in that one
+        static void RoomSetup(Row ctx)
+        {
+            int guarded = (int)Do(ctx, "trip_get", new Row { { "name", "guarded" } })["value"] - 1;
+            if ((int)((Row)ctx["room"])["id"] == guarded) Do(ctx, "dark", null);
+        }
+        // [/site_room_setup]
+
+        // [site_trip_end]
+        // 一趟结束：走出去的加 1 点下层区声望 | End of the trip: walking out gives 1 standing with the lower levels
+        static void TripEnd(Row ctx)
+        {
+            if ((string)ctx["way"] == "left") Do(ctx, "add_rep", new Row { { "faction", "lower" }, { "n", 1 }, { "name", "yourmod:depot_thanks" } });
+        }
+        // [/site_trip_end]
+
+        // [site_do]
+        static Row Do(Row ctx, string act, Row args) { return ((Func<Row, Row>)ctx[act])(args); }
+        // [/site_do]
+        // 指南的例子到这里 | The guide's example ends here
+
+        /// <summary>lookup 就是 name => ModHelper.Lookup&lt;Delegate&gt;("nightrun", name) | Called from SampleMod.cs</summary>
+        public static void Register(Func<string, object> lookup)
+        {
+            ((Action<string, Row>)lookup("register_site"))(SiteId, Depot());
+            var moment = (Action<string, string, string, string, Row, Action<Row>>)lookup("register_site_moment");
+            moment(ModId, "guard", SiteId, "depart", null, Depart);
+            moment(ModId, "power", SiteId, "room_setup", null, RoomSetup);
+            moment(ModId, "thanks", SiteId, "trip_end", null, TripEnd);
+        }
+    }
+}
+```
+
+## FireContext.cs
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+namespace NightRunBuiltIn
+{
+    /// <summary>
+    /// 开火函数的帮手：把传进来的那份字典包成好写的几个方法。只用 .NET 自带的类型，别的作者整份抄进自己的工程就能用。
+    /// 目标可以是人的编号，也可以直接写 Aim（玩家点的那个）。别吞掉 NightRunStop 那种异常：框架靠它停住转个没完的循环。
+    /// Helper for fire functions: wraps the dictionary you are given. Built-in .NET types only, so copy the whole file into your project.
+    /// A target is a unit id, or Aim (what the player picked). Do not swallow exceptions around these calls: the game stops runaway loops with one.
+    /// </summary>
+    public sealed class FireContext
+    {
+        /// <summary>一发（或整下开一次）的结果 | What one shot (or one whole blast) did</summary>
+        public struct Result
+        {
+            /// <summary>fired 打出、held 停火、dud 哑了、jammed 卡了、empty 空了、unreachable 打不到、done 这一下打完了 | fired, held back, dud, jammed, empty, unreachable, or done (no shots left in this pull)</summary>
+            public string Fired;
+            /// <summary>实际打的谁，−1 没有；掉了几点血 | Who it went to, -1 for nobody; HP lost</summary>
+            public int At, Damage;
+            public bool Hit, Down;
+        }
+
+        private readonly Dictionary<string, object> _c;
+        public FireContext(Dictionary<string, object> c) { _c = c; }
+
+        /// <summary>长夜照这把枪算的一下打几发 | Shots per action the game works out for this gun</summary>
+        public int Shots { get { return (int)_c["shots"]; } }
+        /// <summary>是在算预告还是真打。两边要做一样的动作，它只给写日志、记自己的统计用 | Forecast or the real shot. Do the same actions either way; use it only for your own logs or counters</summary>
+        public bool Preview { get { return (bool)_c["preview"]; } }
+        /// <summary>打法：bullets 一颗颗子弹，pellets 霰弹，shell 榴弹，under 下挂榴弹，barrels 几管。不是 bullets 的只能 FireWhole | Anything but bullets can only use FireWhole</summary>
+        public string Shape { get { return (string)Gun["shape"]; } }
+        /// <summary>id、hand、mode、loaded、rounds（每发扣几颗 | rounds per shot）、shape</summary>
+        public Dictionary<string, object> Gun { get { return (Dictionary<string, object>)_c["gun"]; } }
+        /// <summary>id、ours、x、y</summary>
+        public Dictionary<string, object> Shooter { get { return (Dictionary<string, object>)_c["shooter"]; } }
+        /// <summary>玩家点的目标：人（id）或格子（x、y）；点地的档另有 line | What the player picked: a unit (id) or a cell (x, y); ground modes also have line</summary>
+        public Dictionary<string, object> Aim { get { return (Dictionary<string, object>)_c["aim"]; } }
+        /// <summary>点地的档那条线的两头 from、to；没有是空 | Both ends of the line in ground modes, else null</summary>
+        public Dictionary<string, object> Line { get { object v; return Aim.TryGetValue("line", out v) ? (Dictionary<string, object>)v : null; } }
+
+        /// <summary>
+        /// 扣一次扳机，打算打 n 发。返回这一下最多还能打几发。rounds 是每发扣几颗，0 照定义；plan 是每发打算打谁。
+        /// Pull the trigger for n shots; returns how many you may fire. rounds = rounds per shot, 0 = as registered; plan = who each shot is meant for.
+        /// </summary>
+        public int Pull(int n, int rounds = 0, bool jam = true, int[] plan = null)
+        {
+            var a = new Dictionary<string, object> { { "n", n }, { "jam", jam } };
+            if (rounds > 0) a["rounds"] = rounds;
+            if (plan != null) a["plan"] = plan;
+            return Num(Call("pull", a), "can", 0);
+        }
+
+        /// <summary>朝一个人打这一下的下一发，返回编号，结果用 Read 读 | Fire the next shot at someone; read what happened with Read</summary>
+        public int Shoot(object target, int hitAdd = 0, int dmgPct = 100)
+        {
+            return Num(Call("shoot", new Dictionary<string, object> { { "target", target }, { "hit_add", hitAdd }, { "dmg_pct", dmgPct } }), "shot", -1);
+        }
+
+        /// <summary>照这把枪整下开一次：几管、霰弹、榴弹、下挂 | One whole blast: barrels, pellets, grenades, underbarrel</summary>
+        public int FireWhole(object target) { return Num(Call("fire_whole", new Dictionary<string, object> { { "target", target } }), "shot", -1); }
+        /// <summary>压地上一段，只有点地的档能用 | Fire along a line of cells, ground modes only</summary>
+        public int FireLine(object from, object to) { return Num(Call("fire_line", new Dictionary<string, object> { { "from", from }, { "to", to } }), "shot", -1); }
+
+        public Result Read(int shot)
+        {
+            Dictionary<string, object> d = Call("result", new Dictionary<string, object> { { "shot", shot } });
+            object f;
+            return new Result { Fired = d.TryGetValue("fired", out f) ? (string)f : "", At = Num(d, "at", -1), Damage = Num(d, "damage", 0), Hit = Yes(d, "hit"), Down = Yes(d, "down") };
+        }
+
+        /// <summary>掷一次，千分之 chance 是真。要随机只用它 | True chance times in a thousand. Use nothing else for randomness</summary>
+        public bool Roll(int chance) { return Yes(Call("roll", new Dictionary<string, object> { { "chance", chance } }), "yes"); }
+        /// <summary>枪没卡、子弹够打一发 | The gun works and has enough rounds for one shot</summary>
+        public bool CanFireOnce(int rounds = 0) { return Yes(Call("can_fire_once", new Dictionary<string, object> { { "rounds", rounds } }), "yes"); }
+        /// <summary>照扇射的排法，n 发各打谁 | Who n shots go to, spread the way Sweep does it</summary>
+        public int[] SweepTargets(object target, int n) { return (int[])Call("sweep_targets", new Dictionary<string, object> { { "target", target }, { "n", n } })["targets"]; }
+        /// <summary>现在战场上的每个人：id、ours、x、y、down、hp、armor、aiming | Everyone in the room right now</summary>
+        public Dictionary<string, object>[] Look() { return (Dictionary<string, object>[])Call("look", new Dictionary<string, object>())["units"]; }
+        /// <summary>
+        /// 给这次开火打中过的人挂状态：stun 晕（turns 几回合）、bleed 流血，或者你用 register_state 登过的（vars 是要改的变量）。
+        /// 没打中过的人挂不上，所以不用先看打没打中：直接写在 Shoot 后面，牌子上就列得出“命中后”。
+        /// Only people hit by this action get it, so call it right after Shoot without checking: that way the hit card can list it. what: stun, bleed, or your own state.
+        /// </summary>
+        public bool Status(object target, string what, int turns = 1, Dictionary<string, object> vars = null)
+        {
+            var a = new Dictionary<string, object> { { "target", target }, { "what", what }, { "turns", turns } };
+            if (vars != null) a["vars"] = vars;
+            return Yes(Call("status", a), "ok");
+        }
+        /// <summary>在一格弄出声音，noise 传几格 | Make a sound heard noise cells away</summary>
+        public void Sound(int x, int y, int noise) { Call("sound", new Dictionary<string, object> { { "x", x }, { "y", y }, { "noise", noise } }); }
+
+        private Dictionary<string, object> Call(string name, Dictionary<string, object> args) { return ((Func<Dictionary<string, object>, Dictionary<string, object>>)_c[name])(args); }
+        private static int Num(Dictionary<string, object> d, string key, int none) { object v; return d.TryGetValue(key, out v) && v is int ? (int)v : none; }
+        private static bool Yes(Dictionary<string, object> d, string key) { object v; return d.TryGetValue(key, out v) && v is bool && (bool)v; }
+    }
+}
+```
+
+## Localization/zh.csv
+
+```text
+# 枪 | gun
+rifle_name,"样板步枪"
+yourmod.tap,"点射两发"
+yourmod.tap_tip,"花 3 点行动点打两发。第一发打倒了人，第二发转打最近的敌人；两发都没打倒，有 30% 几率再补一发。"
+# 地点 | site
+parcel_name,"封好的包裹"
+depot_name,"旧仓库"
+depot_who,"拾荒客"
+depot_dangers,"潜在的警报"
+depot_loot,"零件、药品"
+depot_story,"一座废弃的转运仓库，拾荒客占了它。"
+depot_thanks,"旧仓库：有人记着你的好"
+goods_parts,"零件"
+```
+
+## Localization/en.csv
+
+```text
+# gun
+rifle_name,"Sample Rifle"
+yourmod.tap,"Double tap"
+yourmod.tap_tip,"Spend 3 AP to fire 2 shots. If the first downs the target, the second goes to the nearest enemy; if both fail, 30% chance of one more shot."
+# site
+parcel_name,"Sealed parcel"
+depot_name,"Old Depot"
+depot_who,"Scavengers"
+depot_dangers,"Possible alarms"
+depot_loot,"Parts, medicine"
+depot_story,"An abandoned transfer depot, now held by scavengers."
+depot_thanks,"Old Depot: someone remembers the favor"
+goods_parts,"Parts"
+```

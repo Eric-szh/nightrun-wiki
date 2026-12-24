@@ -1,0 +1,462 @@
+# Queries and Messages
+
+Ask The Long Night something from code, or get told when a Night Run starts and ends. Queries and messages are available from The Long Night 0.3.1. `read_config` and the functions that list fields are available from 0.3.7 (interface version 3).
+
+**When to use it**: your mod should react to a Night Run. For example, show a gun's Night Run damage in your own window, or hold back a popup while the player is on a Night Run.
+
+**When not to**: to change Night Run numbers, register instead. See [Home](https://nightrun-wiki.pages.dev/en/Gun_Mod_Compatibility_Guide.md#three-ways-to-connect).
+
+| What you want to know | Use |
+|---|---|
+| Whether The Long Night is there and new enough | [api_version](#api_version) |
+| Whether the player is on a Night Run | [in_run](#in_run) |
+| Whether the player is in a Night Run room | [in_battle](#in_battle) |
+| Whether an item is a gun the player can use on a Night Run | [is_gun](#is_gun) |
+| A gun's Night Run damage, hit chance, magazine and so on | [gun_stats](#gun_stats) |
+| What The Long Night adds to an item's tooltip | [item_tooltip](#item_tooltip) |
+| How many people a weapon has taken down | [weapon_kills](#weapon_kills) |
+| The value of one of The Long Night's settings | [read_config](#read_config) |
+| Which fields a registration takes | [Functions that list fields](#functions-that-list-fields) |
+| When a Night Run starts and ends | [Messages](#messages) |
+
+One function works the other way round: when your mod changes a gun, call [gun_changed](#gun_changed) to tell The Long Night.
+
+## Ask once
+
+Every query takes the same three steps: get the function, check for `null`, call it.
+
+```csharp
+private static void PrintGun(GameItem gun)
+{
+    var stats = ModHelper.Lookup<Func<GameItem, Row>>("nightrun", "gun_stats");
+    if (stats == null) return;                           // The Long Night is not there
+    Row s = stats(gun);
+    if (s == null) return;                               // This item is not a gun
+    Debug.Log("[yourmod] damage " + s["damage"] + ", shots " + s["shots"]);
+}
+```
+
+`Row` is short for `Dictionary<string, object>`. Declare it at the top of the file: `using Row = System.Collections.Generic.Dictionary<string, object>;`.
+
+The examples on this page are in [QueryExamples.cs](https://raw.githubusercontent.com/Eric-szh/nightrun/main/sample_mod/Examples/QueryExamples.cs) in the sample mod.
+
+### What it means when Lookup returns null
+
+`ModHelper.Lookup` is part of the game. When it cannot find something it returns `null` without an error. There are five possible reasons:
+
+| Why it is `null` | What to do |
+|---|---|
+| The player does not have The Long Night, or has not enabled it | Normal. Skip |
+| The Long Night is too old to have this function | Normal. Skip |
+| You called too early, before The Long Night loaded | Call it in `ModHook.OnModItemDirectoryInit` or later, not in `Init` |
+| The name is misspelled | Copy it from this page. Names are lowercase with underscores |
+| The type in the angle brackets is wrong | Copy the signature from each entry. Every type has to match |
+
+A `null` from `Lookup` is not the same as a `null` from the function itself. `gun_stats`, for example, returns `null` when you hand it an item that is not a gun. The example checks for both.
+
+### Check the version first
+
+`api_version` returns an integer. It goes up by one when functions or fields are added. Existing ones are never renamed or removed. It is 3 now.
+
+```csharp
+private static bool NightRunReady()
+{
+    var version = ModHelper.Lookup<Func<int>>("nightrun", "api_version");
+    return version != null && version() >= 3;            // False without The Long Night, or below 3
+}
+```
+
+Below 3, skip the Night Run part and add your own items as usual:
+
+```csharp
+private static void Register(ModItemDirectory dir)
+{
+    // Add your own items as usual; this does not affect them
+    if (!NightRunReady()) return;                        // Below 3, skip the Night Run part
+    // Register guns, fire modes and sites here
+}
+```
+
+- **If you only use one or two functions**, you do not need the version. Checking `Lookup` for `null` is enough.
+- **If you use a field that was added later**, check the version. An older version has the function but does not know the field, and only writes a line to the log.
+
+## Reference: queries
+
+You can call all of them at any time, not only during a Night Run. Only `gun_changed` changes anything. The rest just read.
+
+### api_version
+
+Returns the interface version.
+
+```csharp
+Func<int>
+```
+
+- **Returns**: an integer, 3 now.
+- **Example**: see [Check the version first](#check-the-version-first).
+
+### in_run
+
+Whether the player is on a Night Run.
+
+```csharp
+Func<bool>
+```
+
+- **Returns**: true from the moment the player arrives and the objective board opens, through the route map, the rooms and the summary. False once they are back in the store.
+
+```csharp
+private static bool OnNightRun()
+{
+    var inRun = ModHelper.Lookup<Func<bool>>("nightrun", "in_run");
+    return inRun != null && inRun();
+}
+```
+
+### in_battle
+
+Whether the player is in a Night Run room, the screen with tiles where they walk and shoot.
+
+```csharp
+Func<bool>
+```
+
+- **Returns**: true in a room, also after every enemy is down and the player has not left yet. False on the objective board and the route map.
+
+```csharp
+private static bool InRoom()
+{
+    var inBattle = ModHelper.Lookup<Func<bool>>("nightrun", "in_battle");
+    return inBattle != null && inBattle();
+}
+```
+
+### is_gun
+
+Whether The Long Night treats an item as a usable gun.
+
+```csharp
+Func<GameItem, bool>
+```
+
+| Parameter | What to pass |
+|---|---|
+| 1st | The item |
+
+- **Returns**: true for a gun. False for anything else, and for `null`.
+- For what counts as a gun, see [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md).
+
+```csharp
+private static bool UsableGun(GameItem item)
+{
+    var isGun = ModHelper.Lookup<Func<GameItem, bool>>("nightrun", "is_gun");
+    return isGun != null && isGun(item);
+}
+```
+
+### gun_stats
+
+A gun's Night Run numbers, the same ones the tooltip and the gun stats panel show.
+
+```csharp
+Func<GameItem, Dictionary<string, object>>
+```
+
+| Parameter | What to pass |
+|---|---|
+| 1st | The gun |
+
+- **Returns**: a dictionary with the keys below. Every key is always there, so you do not need to check for it.
+- **Keys added in 0.3.7**: `shot_ap`, `single_ap`, `modes`, `suppresses`, `overflow_pct`, `overflow_unaimed`, `bolt_ap`, `cells`, `cell_per_shot` and `care_loss`. To support older versions of The Long Night, check that the interface version is 3.
+- **Returns `null`** when the item is not a gun, or is `null`.
+- **Changing the dictionary** does not change the gun. To change a gun's numbers, use `register_gun`, see [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md).
+
+**Example**: the total damage of one burst if everything hits.
+
+```csharp
+private static int FullBurstDamage(GameItem gun)
+{
+    var stats = ModHelper.Lookup<Func<GameItem, Row>>("nightrun", "gun_stats");
+    Row s = stats != null ? stats(gun) : null;
+    if (s == null) return 0;
+    int pellets = Math.Max(1, (int)s["pellets"]);        // pellets is 0 unless it is a shotgun
+    return (int)s["damage"] * (int)s["shots"] * pellets;
+}
+```
+
+With `damage` 40 and `shots` 3, it returns 120.
+
+**Firing**
+
+| Key | Type | What it is | Which guns |
+|---|---|---|---|
+| `damage` | `int` | Damage per shot. Per pellet for shotguns; at the center of the blast for grenade launchers | All |
+| `shots` | `int` | Shots per burst | All. 1 for sniper rifles and grenade launchers |
+| `pellets` | `int` | Pellets per shot | Shotguns; 0 for the rest |
+| `hit` | `int` | Base hit chance in percent. For shotguns, the percentage of pellets that hit a person at optimal range | All |
+| `range` | `int` | Optimal range, in tiles | All |
+| `falloff` | `int` | Falloff: how fast hit chance drops beyond the optimal range. Higher is faster, see [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md#how-distance-affects-hit-chance) | All |
+| `shot_ap` | `int` | AP cost of a burst | All |
+| `single_ap` | `int` | AP cost of a single shot | All. Whether it has Single is in `modes` |
+| `modes` | `string[]` | The fire modes it can switch to, as mode IDs, for example `Single`, `Burst`, `yourmod.two_shots` | All |
+| `suppresses` | `bool` | Whether bursts suppress enemies | All |
+| `overflow_pct` | `int` | When the hit chance goes over its cap, the extra damage in percent for each point over | All |
+| `overflow_unaimed` | `bool` | Whether that also counts without aiming | All |
+| `free_aims` | `int` | How many aims per turn cost no AP | All |
+| `bolt_ap` | `int` | AP to work the bolt, 0 when there is no bolt to work | Bolt-action sniper rifles; 0 for the rest |
+
+**Magazine and maintenance**
+
+| Key | Type | What it is | Which guns |
+|---|---|---|---|
+| `caliber` | `int` | Caliber number, for example 762. If the player changed the caliber in The Long Night's settings, this is the changed one | All |
+| `caliber_unadapted` | `bool` | True when The Long Night does not know the caliber and uses 10mm numbers | Can be true for new calibers |
+| `magazine` | `int` | Rounds in a full magazine. Guns that run on energy cells ignore it and go by the charge left in the cell | All |
+| `reload_cost` | `int` | AP to reload | All |
+| `cells` | `bool` | Whether it runs on energy cells | All |
+| `cell_per_shot` | `int` | Energy per shot. 0 means it depends on the kind of cell | Guns that run on energy cells |
+| `jam_permille` | `int` | Jam chance per thousand: 25 is 2.5%. Leaves out the part that comes from low maintenance | All |
+| `care` | `int` | Maintenance per thousand: 1000 is full | All |
+| `care_loss` | `int` | Maintenance lost per shot, per thousand | All |
+
+During a Night Run, `care` stays at the value it had on departure. What this trip's shots cost is added once the player is back in the store.
+
+**Size and sound**
+
+| Key | Type | What it is | Which guns |
+|---|---|---|---|
+| `kind` | `string` | Class: `Pistol`, `Smg`, `Shotgun`, `Rifle`, `Sniper` or `Mg` | All |
+| `two_handed` | `bool` | Whether it takes both hands | All |
+| `long` | `bool` | Whether it is a large gun, which is easier to notice in hand | All |
+| `bulk` | `int` | Size: the vanilla size plus the number of external attachments | All |
+| `noise` | `int` | Loudness: 0 is silent, 1 carries 3 tiles, 2 and 3 carry 6 tiles, 4 fills the room | All |
+| `suppressed` | `int` | 0 for no suppressor, 1 for a makeshift suppressor, 2 for a suppressor | All |
+| `kills` | `int` | How many people it has taken down, same as [weapon_kills](#weapon_kills) | All |
+
+**The six stats**
+
+| Key | Type | What it is |
+|---|---|---|
+| `firepower` | `int` | Firepower |
+| `accuracy` | `int` | Accuracy |
+| `recoil` | `int` | Recoil control; higher is steadier |
+| `reliability` | `int` | Reliability |
+| `ergonomics` | `int` | Ergonomics |
+| `style` | `int` | Style |
+
+All six include attachments but not the multipliers of the gun's class. For those, see [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md).
+
+### item_tooltip
+
+The part The Long Night adds at the end of an item's tooltip, the lines that start with "[Night Run]".
+
+```csharp
+Func<GameItem, string>
+```
+
+| Parameter | What to pass |
+|---|---|
+| 1st | The item; it does not have to be a gun |
+
+- **Returns**: the full expanded text without color markup, one entry per line, in the game's language.
+- **Returns an empty string** when The Long Night adds nothing, or for `null`. It never returns `null`.
+
+```csharp
+private static string NightRunText(GameItem item)
+{
+    var tooltip = ModHelper.Lookup<Func<GameItem, string>>("nightrun", "item_tooltip");
+    return tooltip != null ? tooltip(item) : "";
+}
+```
+
+### weapon_kills
+
+How many people a weapon has taken down on Night Runs. Guns and melee weapons both count.
+
+```csharp
+Func<GameItem, int>
+```
+
+| Parameter | What to pass |
+|---|---|
+| 1st | The weapon |
+
+- **Returns**: the number of people. 0 when there are none, or for `null`.
+- **Not counted**: people knocked out, scared off, downed by bleeding, or downed by something thrown.
+- **Where it is stored**: in the integer tag `nightrun.kills` on the item. It is saved with the game and stays after the item is sold or refitted. Without The Long Night you can still read it with `item.ReadTagInt("nightrun.kills")`.
+
+```csharp
+private static int Kills(GameItem weapon)
+{
+    var kills = ModHelper.Lookup<Func<GameItem, int>>("nightrun", "weapon_kills");
+    return kills != null ? kills(weapon) : 0;
+}
+```
+
+### gun_changed
+
+Tells The Long Night that a gun has changed, so that it works out the numbers again.
+
+```csharp
+Action<GameItem>
+```
+
+| Parameter | What to pass |
+|---|---|
+| 1st | The gun you changed |
+
+- **When to call it**: your mod added or removed an attachment outside the vanilla gun modding window, or changed a tag on the gun. Changes made in the vanilla window do not need it.
+- **What it does**: if the player has the gun with them on a Night Run, the next shot uses the new numbers, also in the middle of a room. The gun stats panel refreshes too.
+- **No return value**. Passing `null` does nothing.
+- **If the magazine got smaller**, rounds that no longer fit are lost.
+- **For a gun with a new caliber**, damage, noise, optimal range and falloff keep their old values for the rest of the trip.
+
+```csharp
+private static void AfterRefit(GameItem gun)
+{
+    var changed = ModHelper.Lookup<Action<GameItem>>("nightrun", "gun_changed");
+    if (changed != null) changed(gun);
+}
+```
+
+### read_config
+
+Reads one of The Long Night's settings by name, for example the AP cost of a normal attack. Read only.
+
+```csharp
+Func<string, object>
+```
+
+| Parameter | What to pass |
+|---|---|
+| 1st | The name of the setting, case-sensitive, for example `"CostAttack"` |
+
+- **Returns**: an `int`, a `bool` or a `string`, depending on the setting. Check the type before you use it.
+- **Returns `null`** when there is no such setting, and writes a line to the log.
+- Settings come and go with balance changes, so have a default of your own ready.
+
+```csharp
+private static int AttackCost()
+{
+    var read = ModHelper.Lookup<Func<string, object>>("nightrun", "read_config");
+    object v = read != null ? read("CostAttack") : null;
+    return v is int ? (int)v : 2;                        // Falls back to your own default
+}
+```
+
+`CostAttack` is the AP cost of a normal attack, 2 at the moment.
+
+### Functions that list fields
+
+The Long Night can list the fields a registration takes. Print them during development and compare them with this guide.
+
+| Function | Signature | What to pass | Returns |
+|---|---|---|---|
+| `gun_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_gun` takes |
+| `fire_mode_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields of a fire mode definition |
+| `stat_fields` | `Func<string, Dictionary<string, string>>` | The name of a number, for example `"hit"` | The keys you can use with it. With `null` or any other word, all the numbers |
+| `site_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields of a site |
+| `site_moment_fields` | `Func<string, Dictionary<string, string>>` | The name of a site moment | The keys that moment gives you |
+
+Each dictionary maps a name to a description, Chinese first and English after the vertical bar.
+
+```csharp
+private static void PrintGunFields()
+{
+    var fields = ModHelper.Lookup<Func<Dictionary<string, string>>>("nightrun", "gun_fields");
+    if (fields == null) return;
+    foreach (KeyValuePair<string, string> f in fields()) Debug.Log(f.Key + ": " + f.Value);
+}
+```
+
+## Functions for registering
+
+Get these with `Lookup` too. The page on the right explains how to use them.
+
+| Function | Signature | What it does | Page |
+|---|---|---|---|
+| `register_gun` | `Action<string, Row>` | Changes a gun's Night Run numbers | [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md) |
+| `register_with_config` | `Action<string, Action<Func<string, object>, Action<string, Row>>>` | Registers numbers that follow The Long Night's settings | [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md) |
+| `register_fire_mode` | `Action<string, string, Row, Action<Row>>` | Adds a fire mode | [Fire Modes](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Fire_Modes.md) |
+| `register_stat_line` | `Action<string, string, string, Row, object>` | Raises or lowers hit chance, damage, AP and so on | [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md) |
+| `register_state` | `Action<string, string, Row>` | Adds a state | [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md) |
+| `register_moment` | `Action<string, string, string, Row, Action<Row>>` | Does something at a certain moment | [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md) |
+| `put_state` | `Func<string, string, Row, bool>` | Puts a registered state on the player or the room | [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md) |
+| `drop_state` | `Func<string, string, bool>` | Removes it | [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md) |
+| `register_site` | `Action<string, Row>` | Adds a site | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md) |
+| `register_site_moment` | `Action<string, string, string, string, Row, Action<Row>>` | Does something when the player sets out for your site, enters a room, or finishes | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md) |
+
+## Messages
+
+The Long Night sends one message when a Night Run starts and one when it ends. Subscribe with the game's `ModHelper.OnMessage` in your mod's `Init`, once. Without The Long Night nothing arrives and nothing breaks.
+
+```csharp
+ModHelper.OnMessage(string listenerModId, string channel, Action<string, object> handler)
+```
+
+| Parameter | What to pass |
+|---|---|
+| `listenerModId` | Your own mod ID, not someone else's |
+| `channel` | `"nightrun:arrived"` or `"nightrun:left"` |
+| `handler` | The function to call. Its 1st argument is the mod that sent the message, always `nightrun`. The 2nd is the content, a `Dictionary<string, object>` |
+
+### nightrun:arrived
+
+The player has arrived and the objective board is about to open. `in_run` is already true, and no site has been picked yet.
+
+- **Content**: an empty dictionary.
+
+```csharp
+private static void ListenArrived()
+{
+    ModHelper.OnMessage("yourmod", "nightrun:arrived", (sender, payload) =>
+    {
+        Debug.Log("[yourmod] the Night Run begins");
+    });
+}
+```
+
+### nightrun:left
+
+The player has left the Night Run. `in_run` is already false.
+
+| Key | Type | What it is |
+|---|---|---|
+| `departed` | `bool` | Whether they actually set out. False if they looked at the objective board and went back |
+| `location` | `string` | The ID of the site they went to, for example `nightrun.thieves_den`. An empty string when there is none |
+| `stale` | `string` | Only there when the player loaded a save, quit to the menu or started a new game in the middle of a Night Run. Holds the reason in Chinese. `departed` is then always false and `location` always empty |
+
+When `stale` is there, the trip did not end normally and the save is back to before it. Do not count it as a trip. Check only whether the key exists, not what it says.
+
+```csharp
+private static void ListenLeft()
+{
+    ModHelper.OnMessage("yourmod", "nightrun:left", (sender, payload) =>
+    {
+        var p = (Row)payload;
+        if (p.ContainsKey("stale")) return;              // A save was loaded or the player quit to the menu; this trip does not count
+        if (!(bool)p["departed"]) return;                // Came back from the objective board without setting out
+        Debug.Log("[yourmod] back from " + p["location"]);
+    });
+}
+```
+
+## Troubleshooting
+
+The Long Night writes the reason to `%USERPROFILE%\AppData\LocalLow\Questing Goose Studio\Probably Stolen\ModData\nightrun\probe_latest.txt`. Open it in Notepad and search for the text below. The log is in Chinese.
+
+| Log line | Why | What to do |
+|---|---|---|
+| `[接口] 给别的 mod 的公开接口已挂上（版本 3）` (the public interface for other mods is ready, version 3) | The Long Night is ready. The number is the interface version | Nothing. If the line is missing, The Long Night did not load |
+| `!! [接口] gun_stats 出错（只记这一次）：…` (gun_stats failed, logged only once) | Reading the item caused an error, and the query treated it as not a gun. Each function logs only its first error | Read the error that follows. Most often the gun lacks a vanilla tag |
+| `[登记枪] read_config 没有这个配置：XX` (no such setting) | The name is misspelled, or this version no longer has the setting | Check upper and lower case, and fall back to your own default |
+
+If your own function fails when a message arrives, the reason is in `Player.log`, two folders up. Search for `message handler on 'nightrun:`.
+
+Nothing in the log, but something is off:
+
+| What you see | Why |
+|---|---|
+| `Lookup` is always `null` | See [the table above](#what-it-means-when-lookup-returns-null) |
+| `InvalidCastException` | A value from the dictionary was cast to the wrong type. Use the type in the table. `suppressed`, for example, is an `int`, not a `bool` |
+| `cannot subscribe for` | `listenerModId` is not your own mod ID |

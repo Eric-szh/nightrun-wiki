@@ -1,0 +1,38 @@
+# Probably Stolen: The Long Night / 深空当铺：长夜
+
+> Add-on Guide for mod authors: register guns, fire modes, modifiers, states and sites with The Long Night, a mod for Probably Stolen. Every link is plain Markdown. The Chinese and English versions have the same content.
+> 给模组作者的附属模组指南：给《深空当铺：长夜》登记枪、射击模式、加成、状态和地点。下面的链接都是 Markdown 原文，中英内容相同。
+
+For one task, read the page you need plus Your First Gun. The whole guide in one file is about 250 KB. / 只做一件事，读那一页加“做出第一把枪”就够；全本约 250 KB。
+
+## Add-on Guide (English)
+
+- [Whole guide in one file, with the sample mod source](https://nightrun-wiki.pages.dev/en/Add-on_Guide.md)
+- [Add-on Guide](https://nightrun-wiki.pages.dev/en/Gun_Mod_Compatibility_Guide.md)
+- [Your First Gun](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Your_First_Gun.md)
+- [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md)
+- [Melee, Plates and Throwables](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Melee,_Plates_and_Throwables.md)
+- [Fire Modes](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Fire_Modes.md)
+- [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md)
+- [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md)
+- [Queries and Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md)
+- [Log Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Log_Messages.md)
+- [Versions and Requests](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Versions_and_Requests.md)
+
+## 附属模组指南（中文）
+
+- [全本一个文件，附样板模组源码](https://nightrun-wiki.pages.dev/附属模组指南.md)
+- [附属模组指南](https://nightrun-wiki.pages.dev/枪械模组兼容指南.md)
+- [做出第一把枪](https://nightrun-wiki.pages.dev/附属模组指南/做出第一把枪.md)
+- [枪和弹药](https://nightrun-wiki.pages.dev/附属模组指南/枪和弹药.md)
+- [近战、护甲板和投掷物](https://nightrun-wiki.pages.dev/附属模组指南/近战、护甲板和投掷物.md)
+- [射击模式](https://nightrun-wiki.pages.dev/附属模组指南/射击模式.md)
+- [加成、状态和时机](https://nightrun-wiki.pages.dev/附属模组指南/加成、状态和时机.md)
+- [地点](https://nightrun-wiki.pages.dev/附属模组指南/地点.md)
+- [查询和消息](https://nightrun-wiki.pages.dev/附属模组指南/查询和消息.md)
+- [日志里的报错](https://nightrun-wiki.pages.dev/附属模组指南/日志里的报错.md)
+- [版本和申请接口](https://nightrun-wiki.pages.dev/附属模组指南/版本和申请接口.md)
+
+## Source
+
+- [Sample mod](https://github.com/Eric-szh/nightrun/tree/main/sample_mod): builds as is; every code example in the guide is in its Examples folder

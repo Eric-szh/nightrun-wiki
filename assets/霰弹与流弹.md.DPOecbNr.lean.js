@@ -1,0 +1,1 @@
+import{_ as i,o as h,c as r,a2 as a}from"./chunks/framework.D06E2E-6.js";const k=JSON.parse('{"title":"霰弹与流弹","description":"","frontmatter":{},"headers":[],"relativePath":"霰弹与流弹.md","filePath":"霰弹与流弹.md"}'),n={name:"霰弹与流弹.md"};function l(e,t,d,u,m,f){return h(),r("div",null,[...t[0]||(t[0]=[a("",15)])])}const w=i(n,[["render",l]]);export{k as __pageData,w as default};
