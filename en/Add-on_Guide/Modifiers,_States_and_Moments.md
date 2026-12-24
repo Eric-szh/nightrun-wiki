@@ -147,7 +147,7 @@ The hit preview has to show damage before anything is fired, and the movement pr
 | A function for `stepped` (someone moved one tile) | When the player points at a tile to move to, when a charge is previewed, and when the game draws what a patrolling enemy will see next |
 | A function for `before_down` (about to go down) or `downed` (an enemy went down) | Normally never. It happens when your own `lose_hp` brings someone to 0 during a trial run |
 | `when` (whether to call the function) | Along with its moment. The `when` of `before_down` is also asked when shotgun previews and shots work out whether pellets pass through someone |
-| Functions for the other moments | Never, with one exception, see below |
+| Functions for the other moments | Never |
 
 During a trial run, the actions of a moment function change a copy of the room, and the real room stays as it is:
 
@@ -156,8 +156,6 @@ During a trial run, the actions of a moment function change a copy of the room, 
 | `ctx["preview"]` | false | true |
 | `heal`, `lose_hp`, `set_state` and other actions | Really change things | Change only the copy, which is then thrown away |
 | `roll` with 300 in a thousand | True 30% of the time | For movement and charge previews, true only when the chance is above 50%, so false here. For what a patrolling enemy will see next it does roll, and the real move may turn out differently |
-
-**The exception**: when any mod registers a [site](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md), The Long Night builds that site's rooms once in the store after a save loads, as a test. Your `turn_start` and `round_start` functions are called then too, and `ctx["preview"]` is false. Before you hand out items or write saves in these two moments, check `in_run` and skip when it is false, see [Queries and Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md#in_run).
 
 Follow three rules in your functions:
 
@@ -598,6 +596,7 @@ register_moment(string source, string name, string moment, Dictionary<string, ob
 | `stepped` | Someone moved one tile | The one moving |
 | `before_down` | Health reached 0, but the person is not down yet. Called for both sides | The one going down |
 | `downed` | An enemy went down. Not called for the player | That enemy |
+| `card_played` | An enemy finished an [intent card](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#how-to-register-a-new-intent-card) that a mod registered. Not called for The Long Night's own cards, on the turn spent charging, or when he is interrupted or goes down | The enemy who played it |
 
 - **Order within a round**: `turn_start`, `round_start`, the player acts, `turn_end`, `acting` and `acted` for each enemy, `unit_end`, `round_end`.
 - **On entering a room**: `turn_start` and `round_start` of the first round are called right away.
@@ -645,6 +644,8 @@ The dictionary a moment function receives. After the function returns it no long
 | `from`, `to` | dictionary with `x`, `y` | `stepped` only | The tile left and the tile entered |
 | `cell` | `int` | `stepped` only | Which tile of this move, counted from 0 |
 | `walk` | `string` | `stepped` only | Kind of movement, same names as `walks` |
+| `card` | `string` | Only `card_played` | Which card, by the ID it was registered with |
+| `hit` | `int[]` | Only `card_played` | IDs of the people it hit. For a card with `strike` set to `false`, the people standing in its cells |
 
 These values are from when your function was called and do not follow your actions. For current values, use `look` or `get_state`.
 

@@ -447,7 +447,7 @@ The Long Night writes the reason to `%USERPROFILE%\AppData\LocalLow\Questing Goo
 
 | Log line | Why | What to do |
 |---|---|---|
-| `[接口] 给别的 mod 的公开接口已挂上（版本 3）` (the public interface for other mods is ready, version 3) | The Long Night is ready. The number is the interface version | Nothing. If the line is missing, The Long Night did not load |
+| `[接口] 给别的 mod 的公开接口已挂上（版本 4）` (the public interface for other mods is ready, version 4) | The Long Night is ready. The number is the interface version | Nothing. If the line is missing, The Long Night did not load |
 | `!! [接口] gun_stats 出错（只记这一次）：…` (gun_stats failed, logged only once) | Reading the item caused an error, and the query treated it as not a gun. Each function logs only its first error | Read the error that follows. Most often the gun lacks a vanilla tag |
 | `[登记枪] read_config 没有这个配置：XX` (no such setting) | The name is misspelled, or this version no longer has the setting | Check upper and lower case, and fall back to your own default |
 

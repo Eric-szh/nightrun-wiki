@@ -409,7 +409,7 @@ If the line is missing, The Long Night reused its saved result. Close the game, 
 gun("yourmod.rifle", new Row { { "source", "yourmod" }, { "enemy_pool", "none" } });
 ```
 
-With `"cartel"`, `enemy_pool` limits the gun to soldiers and Old Grudge enemies in the Cartel Stash. Machine guns set to `"cartel"` have an exception: with Upgunned on, veterans and elites elsewhere can get them too.
+With `"cartel"`, `enemy_pool` limits the gun to soldiers and Old Grudge enemies in the Cartel Stash. With `"cartel_mercs"`, those enemies and the mercenaries in the Upper Ward Storeroom can get it, and nobody else. Machine guns set to `"cartel"` or `"cartel_mercs"` have an exception: with Upgunned on, veterans and elites elsewhere can get them too.
 
 These guns never reach enemies: guns that run on energy cells, guns whose `damage_pct` is so low that they do no damage, and guns with `enemy_pool` set to `none`.
 
@@ -780,7 +780,7 @@ If a mode you wrote has `ap` in its definition, it uses that and ignores `shot_a
 | Field | Type | If left out | What it does |
 |---|---|---|---|
 | `pool_base` | Dictionary, see the next section | Enemies carry it with no attachments | Base stats of the copy enemies carry. Enemies only fit attachments when you write it |
-| `enemy_pool` | `"all"`, `"cartel"`, `"none"` | `"all"` | Who can carry it: everyone, only the cartel, nobody |
+| `enemy_pool` | `"all"`, `"cartel"`, `"cartel_mercs"`, `"none"` | `"all"` | Who can carry it: everyone, only the cartel, the cartel and mercenaries, nobody |
 | `name_key` | String | The item's own name | What the gun is called in enemy hands: a key in your own localization table |
 
 The Long Night sets some numbers of Lin's `testgun` and `lin_l9` itself: `magazine` does nothing on either, and `damage_pct` does nothing on `testgun` in 10mm.

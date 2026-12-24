@@ -28,7 +28,7 @@ Vigilance, scouting, the schedule, tonight's conditions, challenges and standing
 
 ## Your first site: the Old Depot
 
-This site is part of the sample mod. The full code is in [GuideSite.cs](https://raw.githubusercontent.com/Eric-szh/nightrun/main/sample_mod/GuideSite.cs). The four pieces of code in steps 1 to 4 follow one another and form a single function, `Depot()`.
+This site is part of the sample mod. The full code is in [GuideSite.cs](https://raw.githubusercontent.com/Eric-szh/nightrun/main/sample_mod/GuideSite.cs). The four pieces of code in steps 1 to 4 follow one another and form a single function, `Depot()`. Before registering, the sample also swaps a zombie into the clear room. That step is on the [Enemies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md) page; skip it for now.
 
 ### Step 1: Text and picture
 
@@ -586,7 +586,7 @@ row 4   ......#...
 | `M` | Target container |
 | `r` | Rat |
 | `s` | Scavenger |
-| `w` | Armed scavenger |
+| `w` | Scavenger waiting to talk |
 | `t` | Thief |
 | `k` | Thief with a knife |
 | `g` | Thief with a gun |
@@ -596,8 +596,8 @@ row 4   ......#...
 | `i` | Mercenary, rifle |
 | `v` | Mercenary, shotgun |
 | `j` | Mercenary, sniper rifle |
-| `I` | Mercenary, service rifle |
-| `H` | Mercenary, heavy |
+| `I` | Mercenary, rifle, standard plate |
+| `H` | Mercenary, rifle, heavy plate |
 | `y` | Cartel, melee |
 | `q` | Cartel, gun |
 | `R` | Meat rat, boss rooms only |
@@ -611,7 +611,7 @@ What the table does not make clear:
 - **`t`, `k`, `g` and mercenaries attack as soon as they notice the player.** Use them when a room has to be fought through. The clear room in the Old Depot only has `s` and `w`, so a player who comes in unnoticed can leave right away.
 - **`B` and `b` are hostile from the start.**
 - Upper and lower case mean different things for `s` and `S`, `r` and `R`, `b` and `B`, `h` and `H`, `i` and `I`. `S` cannot be used.
-- You cannot place your own enemies yet.
+- To place your own enemies, or if you run out of characters, give the site a `legend`, see [Enemies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#placing-him-in-a-room).
 
 ## The three moments
 
@@ -655,7 +655,7 @@ When a player disables your mod, the site disappears from the objective board. I
 
 After a save loads, The Long Night does a dry run of every site on all three difficulties, a little each frame so the game does not freeze. A site registered during a trip waits until the trip is over.
 
-**One problem rejects the whole site.** The log says which map, station or layout it was. There are only three exceptions, where the site is still accepted:
+**One problem rejects the whole site.** The log says which map, station or layout it was. If The Long Night itself fails while reading or testing a site (the log says `收的时候出错`), only that site is rejected and the others are still accepted. The same goes for enemies and intent cards. There are only three exceptions, where the site is still accepted:
 
 - A field name that does not exist is ignored.
 - An item ID the game does not have is dropped. If that empties a tier or a class of goods, the whole site is rejected.
@@ -708,7 +708,8 @@ To list these fields from code, use `site_fields`. It returns field name → des
 | `loot_text` | Required: The Loot line, a localization key |
 | `story` | Required: The paragraph under the name, a localization key |
 | `tier` | Required: Danger tier, 0 to 3 |
-| `people` | Required: Who reinforcements and extra people are: scavengers, thieves, cartel or mercs |
+| `people` | Required: Who reinforcements and extra people are: scavengers, thieves, cartel or mercs; or one enemy (the name of one of The Long Night's enemies, the same names like takes when you register an enemy, or the id of an enemy you registered), or a list of enemies picked at random, repeat one to make it more likely; not rats or boss-room-only enemies |
+| `legend` | Legend: one character in your layouts to an enemy (the name of one of The Long Night's enemies, the same names like takes when you register an enemy, or the id of an enemy you registered). Any character works; if it clashes with the character list, yours wins in this site. Leave out to use only the character list |
 | `maps` | Required: One or more route maps |
 | `rooms` | Required: Room groups: group name to its layouts |
 | `loot` | Required: Loot |
@@ -725,6 +726,7 @@ To list these fields from code, use `site_fields`. It returns field name → des
 
 - **`tier`** is the number of skulls on the card. It does not make enemies stronger. At 1 or more, the trip uses up food and water. At 0, it only does after the player has been to the Thieves' Den.
 - **`people`** has four values. `scavengers` are `s`, `thieves` are thieves with a pipe, `t`, and `cartel` are cartel members with melee weapons, `y`. `mercs` are mercenaries armed in the same proportions as the ones in that layout, or with pistols if it has none.
+- **`people`** also takes the name of an enemy, or a list of names, see [Enemies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#placing-him-in-a-room).
 - **`sweep`** only changes whether the card says "Clear-Out" or "Infiltration".
 - **`owner`**: taking goods from a `private` room counts as stealing from this faction and costs standing with it.
 - **`ambience`** can be `dumping_ground`, `commissary` or `dr_jackson` (the inventor).
