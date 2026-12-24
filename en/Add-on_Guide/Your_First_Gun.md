@@ -40,7 +40,7 @@ Mods\YourMod\
     Textures\Items\tap.png, depot_card.png
 ```
 
-3. Start the game and enable The Long Night Sample Mod in the main menu's mod list. The Long Night must be enabled too.
+3. Start the game and click "Mods" in the main menu. Select The Long Night Sample Mod in the list on the left and click "Activate". The Long Night must be activated too.
 4. Restart the game.
 
 If you load a save now, the gun is not in your store yet. It is registered, but nothing sells or drops it. The next step gives you one.
@@ -66,9 +66,9 @@ Open `SampleMod.cs`, find this line in `Init`, and delete the `//` at the start 
 // TestGun.PutInStore();    // For testing: puts one in your store after loading
 ```
 
-Build again, copy the contents of `build` again, restart the game and load your test save. Your inventory now has a "Sample Rifle". It looks like a book because the sample borrows a vanilla sprite.
+Build again, copy the contents of `build` again, restart the game and load your test save. You do not need to activate the mod again. The gun needs a free 2×3 space in your inventory; without one, nothing appears. Your inventory now has a "Sample Rifle". It looks like a book because the sample borrows a vanilla sprite.
 
-Point at it. The tooltip ends with a "[Night Run]" part that shows hit chance, shots and damage. That part means The Long Night recognizes the gun. The damage shown is 55.
+Point at it. The tooltip has a "[Night Run]" line that says "87%  Shots 3  Damage 55": hit chance, rounds per attack and damage per round. That line means The Long Night recognizes the gun.
 
 Every load adds one more rifle. Put the `//` back when you are done testing.
 
@@ -105,9 +105,9 @@ gun(Rifle, new Row
 | What you see | What to do |
 |---|---|
 | The build cannot find `Assembly-CSharp` | The game location is wrong. Add `-p:Game=` as in step 1 |
-| The sample is not in the mod list | `manifest.xml` must sit directly in `Mods\YourMod\`, not one folder deeper |
-| No gun in the inventory | The mod is not enabled, the game was not restarted after a change, or the inventory is full |
-| The gun is there, but the tooltip has no "[Night Run]" part | The Long Night is not enabled, or is older than 0.3.7 |
+| The sample is not listed under "Mods" | `manifest.xml` must sit directly in `Mods\YourMod\`, not one folder deeper |
+| No gun in the inventory | The mod is not activated, the game was not restarted after a change, or the inventory is full |
+| The gun is there, but the tooltip has no "[Night Run]" part | The Long Night is not activated, or is older than 0.3.7 |
 | A changed number has no effect | `Mods\YourMod\YourMod.dll` is still the old one. Copy it again and restart |
 
 If none of these help, see [Log Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Log_Messages.md).

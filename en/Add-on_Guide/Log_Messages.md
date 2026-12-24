@@ -52,8 +52,8 @@ The end of the line tells you what happened:
 
 Then your registration code did not run, or it did not get The Long Night's function. Check from top to bottom:
 
-1. Does the log have `[接口] 给别的 mod 的公开接口已挂上（版本 3）` (public interface ready, version 3)? If not, The Long Night is not enabled. If the version is below 3, it is too old.
-2. Is your mod enabled in the mod list? The game has to be restarted after enabling it.
+1. Does the log have `[接口] 给别的 mod 的公开接口已挂上（版本 3）` (public interface ready, version 3)? If not, The Long Night is not activated. If the version is below 3, it is too old.
+2. Is your mod activated under "Mods" in the main menu? The game has to be restarted after activating it.
 3. Is the `.dll` in the `Mods` folder the one you just built?
 4. Is the registration inside `ModHook.OnModItemDirectoryInit`? In `Init`, The Long Night may not be loaded yet.
 5. Is the type in the angle brackets of `Lookup` exactly the one in this guide? If anything differs you get `null`, with no error.
