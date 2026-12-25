@@ -232,7 +232,7 @@ Moment("rush", "downed", null, ctx =>
 
 If the player has 1 AP left and downs an enemy, they have 2. It can go above the usual 3 per turn.
 
-- Enemies who bleed out or are hit by each other count too. The function cannot tell who did it or with which gun, so "only kills with this gun" is not possible yet.
+- Enemies who bleed out or are hit by each other count too. `by` tells who did it. The function cannot tell which gun was used, so "only kills with this gun" is not possible yet.
 - Stamina cannot be given back. There is no action for it.
 - If an enemy goes down while the enemies are acting, the point does not last until the player's turn, because AP is dealt out again then.
 
@@ -351,7 +351,7 @@ Call it in `ModHook.OnModItemDirectoryInit`. It is refused while the player is i
 | Field | Type | If omitted | What it does |
 |---|---|---|---|
 | `seg` | `"add"`, `"mul"` or `"late"` | The first one this number accepts | Which segment it goes into. The next section lists what each number accepts; with anything else the whole modifier is refused |
-| `side` | `"you"`, `"foe"` or `"both"` | `"both"` | Only the player, only enemies, or both. It looks at the attacker; for `dodge`, `taken` and `pain_pct`, at the one being hit |
+| `side` | `"you"`, `"foe"`, `"both"`, `"ally"`, `"ours"` or `"all"` | `"both"` | `you` is only the player and `foe` only enemies; `both` is those two and leaves allies out. `ally` is only allies, `ours` is the player and allies, `all` is everyone. It looks at the attacker; for `dodge`, `taken` and `pain_pct`, at the one being hit |
 | `ways` | string array | All situations of this number | Only these situations. Wrong ones are dropped; if none are left, the whole modifier is refused |
 | `items` | string array of item IDs | Hands are not checked | Only when one of these is used. Shots and strikes look at the weapon used. Where no item is named, such as taking drugs, either hand counts. If the number does not accept `items`, the whole modifier is refused |
 | `state` | A state name, or `new object[] { state, field, value }` | No state needed | Only while the state is on. The second form also needs the field to equal that value. A person's state is checked on the attacker (or the one being hit), a room's state on this room |
@@ -399,7 +399,7 @@ Returning `null` or an empty dictionary changes nothing. If both `pct` and `num`
 | `shots` | Shots per action. Only the player's bullet guns, not shotguns or grenades. At least 1, and never more than what is loaded | `add` | None | Yes | 999 |
 | `again` | Chance to fire again after an action, in points. Player only | `add` | None | Yes | 100 |
 | `wear` | Maintenance lost by firing | `mul` | None | Yes | |
-| `max_hp` | Maximum health, player only. Worked out again only on entering a room or using steroid serum | `add` | None | No | 999 |
+| `max_hp` | Maximum health, the player and allies only. Worked out again only on entering a room or using steroid serum, and for an ally when it is placed | `add` | None | No | 999 |
 | `max_stamina` | Maximum stamina, player only | `add` | None | No | 999 |
 
 - **Things that are free**, such as a free aim or reload, stay free. `ap` and `stamina` do not make them cost anything.
@@ -485,7 +485,7 @@ Values of `act`:
 
 | Situation | Values |
 |---|---|
-| `pay_melee` | `light_melee` Light Strike, `knock_melee` Knockback. A Heavy Strike says `move` |
+| `pay_melee` | `light_melee` Light Strike, `knock_melee` Knockback. A Heavy Strike is not a skill and gives an empty string |
 | `pay_skill` | `charge` Charge, `sprint` Sprint, `watch` Overwatch, `snipe` 8x Overwatch, `retaliate` Retaliate, `dazzle` Dazzle, `laser` Laser Dot, `volley` Volley, `twin_strike` Flurry, `cqb` Point-Blank, `pry` Shove, `hand_shot` firing the blade, `breathe` Catch Breath, `guard` Guard, `power_shock` Overcharge |
 
 When a preview shows what would happen from another tile, `distance` and the `x` and `y` of both people are for that tile. When a burst is previewed, every shot is asked with the health and pain from before the attack. In the real attack, later shots see a target already hit by the earlier ones.
@@ -498,16 +498,17 @@ When a preview shows what would happen from another tile, `distance` and the `x`
 |---|---|---|
 | `id` | `int` | The person's number |
 | `ours` | `bool` | Whether they are on the player's side |
-| `kind` | `string` | Who it is, see the next table. The player is `player` |
+| `hero` | `bool` | Whether this is the player's own character |
+| `kind` | `string` | Who it is, see the next table. The player is `player`, an ally is its registered name, and an ally of another mod is `mod_id:name` |
 | `x`, `y` | `int` | Which tile they are on |
 | `hp`, `max_hp` | `int` | Health and maximum health |
 | `pain` | `int` | Pain, 0 to 100 |
 | `down` | `bool` | Whether they are down |
 | `states` | dictionary | Your states on this person: state name to a dictionary of fields. States of other mods are not visible |
 
-- **Outside a room**: `max_hp` and `max_stamina` are also asked on the route map, and `who` then has only `ours`, `pain` and `states`.
+- **Outside a room**: `max_hp` and `max_stamina` are also asked on the route map, and `who` then has only `ours`, `hero`, `pain` and `states`.
 - **In `before_down`**: there is no `hp` or `pain`.
-- **When the person is not known**: `who` has only `ours`. If your function covers both sides, check `ContainsKey` before reading other keys.
+- **When the person is not known**: `who` has only `ours` and `hero`. If your function covers both sides, check `ContainsKey` before reading other keys.
 
 | `kind` | Who |
 |---|---|
@@ -531,7 +532,7 @@ register_state(string source, string name, Dictionary<string, object> options)
 |---|---|---|---|
 | `ends` | See the next table | Required | When it comes off by itself |
 | `on` | `"unit"` or `"room"` | `"unit"` | Whether it goes on a person or on the room |
-| `fields` | dictionary: name to integer | No fields | Fields and their starting values. With a decimal, the whole state is refused |
+| `fields` | dictionary: name to integer or `int[]` | No fields | Fields and their starting values. A field can be a list of integers, for keeping a separate number for each of a group of things. With a decimal, the whole state is refused |
 | `badge` | localization key | Not shown | Text on the status chip. The same key plus `_tip` is the tooltip. In both, `{0}`, `{1}` stand for the field values, in alphabetical order of field name |
 
 | `ends` | When it comes off | For room states |
@@ -561,7 +562,7 @@ bool put_state(string source, string name, Dictionary<string, object> vars)
 bool drop_state(string source, string name)
 ```
 
-- **`vars`**: field name to integer. With `null`, a new state starts with the registered values, and one that is already on keeps its fields. They are not reset.
+- **`vars`**: field name to integer, or `int[]` for a field registered as a list. With `null`, a new state starts with the registered values, and one that is already on keeps its fields. They are not reset.
 - **Only your own states** can be changed.
 - **Returns `true`**: done.
 - **Returns `false`**: the state was never registered; the player is not on a Night Run; an action is being carried out, or you called it in a moment function (use `set_state` there); or it is a room state and the player is not in a room. `drop_state` also returns `false` when the state was not on.
@@ -595,13 +596,14 @@ register_moment(string source, string name, string moment, Dictionary<string, ob
 | `round_end` | End of the round, after every `unit_end` | None |
 | `stepped` | Someone moved one tile | The one moving |
 | `before_down` | Health reached 0, but the person is not down yet. Called for both sides | The one going down |
-| `downed` | An enemy went down. Not called for the player | That enemy |
+| `downed` | An enemy went down. Not called for the player. With `who`, also called when an ally goes down | The one who went down |
 | `card_played` | An enemy finished an [intent card](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#how-to-register-a-new-intent-card) that a mod registered. Not called for The Long Night's own cards, on the turn spent charging, or when he is interrupted or goes down | The enemy who played it |
 
 - **Order within a round**: `turn_start`, `round_start`, the player acts, `turn_end`, `acting` and `acted` for each enemy, `unit_end`, `round_end`.
 - **On entering a room**: `turn_start` and `round_start` of the first round are called right away.
 - **`before_down`**: The Long Night's own ways to survive, such as Smelling Salts, go first. If one is used, your function is not called. If your function leaves the person with more than 0 health, they stay up and functions of later mods are not called.
 - **After the fight is over**: nothing is called.
+- **Allies**: a moment without `who` is called for the player and enemies only, never for allies.
 
 ### Moment options
 
@@ -610,6 +612,7 @@ register_moment(string source, string name, string moment, Dictionary<string, ob
 | `state` | Same as `state` for modifiers | No state needed | Called only while `who` has this state. The three moments without `who` can only use a room state |
 | `when` | `Func<Row, bool>` | Always called. Required for `stepped` and `before_down` | Your function is called only if this returns true. It can read the same keys as `ctx`, without `preview` and the actions |
 | `walks` | string array | All kinds of movement | `stepped` only. Which kinds of movement it covers |
+| `who` | An ally's registered name, or `"ally"` | Called for the player and enemies only | Called only for this kind of ally; `ally` means any kind. Only `turn_start`, `unit_end`, `stepped`, `before_down` and `downed` accept it |
 
 For `before_down`, `when` should return true only if you really keep the person up. The Long Night uses the answer to preview whether pellets pass through them.
 
@@ -641,6 +644,9 @@ The dictionary a moment function receives. After the function returns it no long
 | `round` | `int` | Always | Which round it is |
 | `room` | dictionary | Always | Your states on this room: state name to fields |
 | `who` | dictionary | Not in `round_start`, `turn_end` and `round_end` | [Dictionary of a person](#dictionary-of-a-person) |
+| `hero` | dictionary | Always, but not in `when` | The player's own character, a [dictionary of a person](#dictionary-of-a-person) |
+| `controlled` | dictionary | Always, but not in `when` | The one the player is controlling now. It is `hero` when nobody was switched to, and during the enemies' turn |
+| `by` | dictionary | Only `downed`, and only when the player's side did it | Who took them down, a [dictionary of a person](#dictionary-of-a-person) |
 | `from`, `to` | dictionary with `x`, `y` | `stepped` only | The tile left and the tile entered |
 | `cell` | `int` | `stepped` only | Which tile of this move, counted from 0 |
 | `walk` | `string` | `stepped` only | Kind of movement, same names as `walks` |
@@ -659,17 +665,21 @@ For `target`, write a person's number, or the dictionary from `who` or `look`. W
 |---|---|---|---|
 | `look` | Nothing | `units`: `Row[]` | Looks at everyone in the room, see the table below |
 | `roll` | `chance` out of a thousand, 0 to 1000 | `yes`: `bool` | Rolls a chance. 300 is 30% |
-| `sound` | `x`, `y`, `noise` | Empty | Makes a noise on a tile. `noise` is explained below |
+| `sound` | `x`, `y`, `noise` | `ok` | Makes a noise on a tile. `noise` is explained below |
 | `get_state` | `name`, `target` | `has`: `bool`; `vars`: dictionary | Whether a state is on, and its fields. Without the state, `vars` is empty |
 | `set_state` | `name`, `target`, `vars` | `ok`: `bool` | Puts a state on. If it is already on, only the fields you give are changed |
 | `drop_state` | `name`, `target` | `ok`: `bool` | Takes a state off. False if it was not on |
 | `heal` | `amount` 0 to 9999, `target` | `done`: `int`, the actual amount | Restores health up to the maximum. For the player, the combat log says so |
 | `lose_hp` | `amount` 0 to 9999, `target` | `ok`: `bool` | Takes health off, ignoring armor. At 0 the person goes down as usual |
 | `add_pain` | `amount` -9999 to 9999, `target` | `done`: `int`, the actual amount | Adds pain; negative takes it off |
-| `add_ap` | `amount` -99 to 99, `target` | `done`: `int`, the actual amount | Adds AP; negative takes it off, down to 0. Works only on the player and returns 0 for enemies |
+| `add_ap` | `amount` -99 to 99, `target` | `done`: `int`, the actual amount | Adds AP; negative takes it off, down to 0. Works on the player and allies, returns 0 for enemies |
 | `revive` | `hp`, 1 to maximum health, 1 if omitted | `ok`: `bool` | Leaves the one going down with this much health. Only in `before_down` |
 | `stop` | Nothing | `ok`: `bool` | See below |
 | `tell` | `target`, `amount` | `ok`: `bool` | Writes to the combat log and shows floating text, see below |
+| `place` | `kind`, `cell` | `ok`, `id` or `why` | Puts an ally on the field, see [place](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#place) |
+| `take_back` | `target` | `ok`, `who`, `ap` | Takes an ally back, see [take_back](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#take-back) |
+| `strike` | `target`, `damage` and more | `ok`, `hit`, `lost`, `down` or `why` | Hits an enemy once, see [strike](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#strike) |
+| `shift` | `how`, `target` and more | `ok`, `cells`, `stop` and more | Moves a person, see [shift](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#shift) |
 
 - **Room states**: `get_state`, `set_state` and `drop_state` ignore `target`.
 - **`noise`**: 1 carries 3 tiles, 2 and 3 carry 6, and 4 or more fills the room. Walls halve it. Whoever hears it notices the player. There is a sound only if someone within 10 tiles of the source is not yet fighting the player. A tile outside the map makes no sound.
@@ -684,6 +694,8 @@ For each person, `look` returns:
 |---|---|---|
 | `id` | `int` | The person's number |
 | `ours` | `bool` | Whether they are on the player's side |
+| `hero` | `bool` | Whether this is the player's own character |
+| `controlled` | `bool` | Whether this is the one the player is controlling |
 | `x`, `y` | `int` | Which tile they are on |
 | `down` | `bool` | Whether they are down |
 | `hp` | `int` | Health |
@@ -743,7 +755,7 @@ Nothing in the log, but something is wrong:
 | What you see | Why |
 |---|---|
 | A modifier or moment never does anything | The state or field name in `state` is wrong or was never registered. This is not logged |
-| A function for `round_start`, `turn_end` or `round_end` is never called | `state` names a person's state. These three moments have no `who` and look only at room states |
+| A function for `round_start`, `turn_end` or `round_end` is never called | `state` names a person's state. These three moments have no `who` and look only at room states. The log says so |
 | An action has no effect | A number was a decimal such as `2.0`, which counts as not given, or the moment has no `who` and you gave no `target` |
 | The row is a key such as `rifle_hit` | The key is not in your localization table, or `source` is not your mod ID |
 | The hit preview has no row for the modifier | The collapsed preview has no breakdown; hold Left Shift. Damage modifiers have no row there, so look at the damage itself. After firing, the shot report has the row |

@@ -30,6 +30,7 @@ Numbers change with balance. The in-game tooltip is always current. To read the 
 | 1 | 0.3.1 | Queries such as `is_gun`, `gun_stats` and `item_tooltip`, and two messages |
 | 3 | 0.3.7 | Registering guns, fire modes, modifiers, states, moments and sites. Version 2 was never released on its own; everything in it is part of this one |
 | 4 | 0.3.7.1 | Registering enemies and intent cards; `legend` on a site, and enemies in `people`; the `card_played` moment |
+| 6 | 0.3.8 | `register_commander`: your code decides how enemies fight each turn. `register_keepsake`: decide which items are kept when the player goes down. `register_ally` and `register_action`: allies and buttons. The `place`, `take_back`, `strike` and `shift` actions; `who` on moments; `ally`, `ours` and `all` on modifiers; lists of integers in states. Version 5 was never released on its own; everything in it is part of this one |
 
 Tags do not depend on the interface version:
 
@@ -42,10 +43,10 @@ Tags do not depend on the interface version:
 
 | Goal | Today |
 |---|---|
-| Place your enemies in The Long Night's own sites, or change its own enemies | Not yet. You can place them in your own sites, see [Enemies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md) |
+| Place your enemies in The Long Night's own sites, or change the numbers of its own enemies | Not yet. You can place them in your own sites, and decide how its own enemies fight each turn, see [Enemies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md) |
 | A new caliber whose damage changes in steps with distance | Not yet. You can set one damage number, the optimal range, and the falloff |
 | Set the armor piercing of one caliber | Not yet. It follows the group the caliber falls into, see [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md) |
-| Act only when an enemy goes down to a certain gun, or give stamina back | Not yet. `downed` does not say who did it or with what, and there is no action that restores stamina |
+| Act only when an enemy goes down to a certain gun, or give stamina back | Not yet. `downed` says who did it (`by`) but not with what, and there is no action that restores stamina |
 | Enemy guns that use your new caliber | Not yet. `pool_base` only takes built-in calibers, see [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md#how-attachments-work) |
 | Have your gun turn up in Night Run boxes | Not yet at The Long Night's own sites. Your own [site](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md) can list a gun in its loot |
 

@@ -179,7 +179,7 @@ private static void AnyGun(Row raw)
 
 A shotgun fires a spread of pellets that cannot be split into single shots, so `Pull` returns 0 for it. These guns can only fire the way they normally do, with `FireWhole`.
 
-40mm grenade launchers only have `Burst`. Listing your mode in their `modes` does nothing, and the log does not say so.
+40mm grenade launchers only have `Burst`. Listing your mode in their `modes` does nothing, and the log says so.
 
 ## The Long Night runs your function first
 

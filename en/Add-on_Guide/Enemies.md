@@ -7,7 +7,8 @@ Make an enemy of your own and put it in your own site. You write its name, looks
 **When not to**:
 
 - If you only want The Long Night's enemies to carry your gun, see [Let enemies carry your gun](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md#let-enemies-carry-your-gun).
-- You cannot change The Long Night's own enemies yet, or place yours in its five built-in sites.
+- If you only want to decide what enemies play and where they go this turn, The Long Night's own included, see [Let your code decide how enemies fight](#let-your-code-decide-how-enemies-fight).
+- You cannot change the numbers of The Long Night's own enemies yet, or place yours in its five built-in sites.
 
 **What you end up with**: enter your site and there is a zombie in the room. Point at it and the tooltip says "Zombie". It walks up and hits people, or sprays acid over the spot where the player stands.
 
@@ -481,10 +482,182 @@ Once registered, a card is written in `deck` like the existing ones. `gun_deck` 
 - **It stays whether or not anyone was hit.** Only `chase` needs a hit, and leaves it under whoever was hit.
 - When the player clicks a distant cell, the automatic path goes around it if there are enough moves, and straight through if not. It is gone once you leave the room.
 
+## Let your code decide how enemies fight
+
+Each turn, before enemies show their intent, The Long Night hands your function the cards each of them can play and the cells each card can stop on. You pick, and hand it back. This works on The Long Night's own enemies too, such as the meat rat in a boss room. Available from interface version 6.
+
+**When to use it**: you want a group to work together, for example closing in from several sides or falling back behind cover, or you want your own AI to do the thinking.
+
+**How far it goes**: you choose among things it could already do. The card must still be in what is left of its deck, and the cell must be one that card can reach. For other cards, write a `deck` for your own enemy.
+
+### Example: zombies close in from all sides
+
+```csharp
+// Spit acid when it can; otherwise come in from the far side, so several zombies end up around the player
+static object Lead(Row ctx)
+{
+    var orders = new List<Row>();
+    bool spat = false;                                                                    // only one wind-up at a time in a room
+    foreach (Row foe in (Row[])ctx["foes"])
+    {
+        Row acid = Card(foe, "yourmod.acid"), chase = Card(foe, "pursue");
+        if (acid != null && !spat) { spat = true; orders.Add(new Row { { "who", foe["id"] }, { "card", "yourmod.acid" } }); }
+        else if (chase != null)
+        {
+            Row[] cells = Array.FindAll((Row[])chase["cells"], c => (bool)c["hits"]);     // cells from which it can hit the player
+            Array.Sort(cells, (a, b) => (int)b["steps"] - (int)a["steps"]);               // the longest walk first
+            orders.Add(new Row { { "who", foe["id"] }, { "card", "pursue" }, { "cells", cells } });
+        }
+    }
+    return orders;                                                                        // anyone you leave out acts on their own
+}
+
+static Row Card(Row foe, string name) { return Array.Find((Row[])foe["cards"], c => (string)c["card"] == name); }
+```
+
+Register it:
+
+```csharp
+private static void RegisterLead(Func<string, object> lookup)
+{
+    var command = lookup("register_commander") as Action<string, string, Row, Func<Row, object>>;
+    if (command == null) return;                          // The Long Night is missing, or its interface version is below 6
+    command("yourmod", "zombie_lead", new Row { { "foes", new[] { "yourmod.zombie" } } }, Lead);
+}
+```
+
+Put this in `ModHook.OnModItemDirectoryInit`. `lookup` is `name => ModHelper.Lookup<Delegate>("nightrun", name)`.
+
+**How to check it**: put a few more zombies in the Old Depot. They split up around the player instead of crowding one side.
+
+### How to register a commander
+
+```csharp
+register_commander(string yourModId, string name, Dictionary<string, object> fields, Func<Dictionary<string, object>, object> function)
+```
+
+| Field | What to write | If left out |
+|---|---|---|
+| `foes` | Which enemies, one name or several: names from the "Who `like` can copy" table, `ledger_boss` for the ledger boss, or an enemy ID you registered | The whole entry is refused |
+| `sites` | Only these sites, by site ID | All sites |
+| `boss_only` | `true`: only boss rooms | All rooms |
+
+- `trader` and `scavenger` are the same enemy, and `merc_plate` and `merc_heavy` count as `merc_rifle`.
+- **In one room, one kind of enemy answers to one mod**: first the mod that made the enemy, then one that names this site, then by mod ID order. The others are not called, and the log says so.
+
+### What your function receives
+
+| Key | Type | What it is |
+|---|---|---|
+| `foes` | array of dictionaries | The enemies you command this turn that have a choice, one entry each, see the next table |
+| `units` | array of dictionaries | Everyone in the room, the player first. A [dictionary of a person](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#dictionary-of-a-person) plus `foe` its name (use this one, not `kind`, in the `foes` field), `hostile` whether it has turned on the player, `facing`, `holds` what it carries, and `sees` the ids it can see |
+| `map` | array of strings | The terrain, one string per row: `.` floor, `h` half cover, `#` wall or full cover, `D` closed door, `A` alarm box, a space where there is no floor |
+| `round`, `site`, `boss`, `difficulty` | number, string, bool, string | Round number, site, whether it is a boss room, and `normal` `expert` `master` |
+| `smoke`, `pools`, `foe_traps` | array of dictionaries | Smoke, patches left on the ground, and traps thrown by scavengers, each with `x` and `y` |
+| `later` | function | For network calls, see [Wait for a reply](#wait-for-a-reply) |
+
+One entry in `foes`:
+
+| Key | What it is |
+|---|---|
+| `id` | The number to put in `who` |
+| `foe` | Its name |
+| `x`, `y` | The cell it stands on |
+| `cards` | The cards it can play, one entry each: `card` the name, `cells` where it can stop |
+
+Each entry in `cells` has `x`, `y`, `steps` how far the walk is, `hits` whether it can hit the player from there (always `false` for `move`, `dash` and `devour`, which do not attack; work it out from the player's position), `cover` whether that cell has cover against the player, and `seen` whether the player can see it. When `cells` is empty you can pick the card but not the cell, as with ultimates, charges and pounces.
+
+Besides cards you will meet three more names:
+
+- `move`: walks and does not attack. Offered whenever the card can be changed.
+- `dash`: the turn a rat runs off after biting. You can only choose where it runs.
+- `devour`: the turn a meat rat eats one of its own. You can only choose which rat it eats. Its cells carry a `target`, the id of the rat to eat.
+
+### What to hand back
+
+One dictionary per order, in an array or a `List`. Return `null` to let everyone act on their own.
+
+| Key | What to write | If left out |
+|---|---|---|
+| `who` | Who, an `id` from `foes` | The order is dropped |
+| `card` | Which card, a name from `cards` | The one it drew |
+| `cells` | Where to stop, best first, each with `x` and `y`; you can pass entries from `cells` straight back | It picks |
+| `hold` | `true`: only go to your cells | Hitting the player comes first |
+
+- **Hitting comes first**: it goes to the first of your cells it can reach and hit the player from. If there is none but its own choice can hit, it uses its own. If nothing can, it goes to the first of your cells it can reach. When the player moves away it picks again in the same order. For flanking or falling back, write `hold`.
+- **`move` does not change**: the cell shown is the cell he goes to, even if the player walks away.
+- **One enemy per cell**: lower ids claim first and later ones take the next cell in the list, so you can hand the same cells to everybody.
+- **When it is too far away**, a gunman may walk closer or use the gunstock instead. Your cells do not count then.
+- **Only one ultimate can wind up in a room at a time**: if you give it to several enemies, the lowest id does it and the others act on their own.
+- When a rat plays the swarm charge, every rat in the room charges, and orders for them do not count that turn.
+- Re-planning after suppression uses what was already decided this turn; you are not asked again. Extra actions of elites are not yours to command: they draw their own card.
+
+### Wait for a reply
+
+Call `later` once inside your function with the longest wait in seconds, 1 to 10. Return `null`, and later pass the orders to the function it gave you:
+
+```csharp
+private static object AskServer(Row ctx)
+{
+    var later = (Func<int, Action<object>>)ctx["later"];
+    Action<object> answer = later(8);                  // wait up to 8 seconds
+    MyServer.Ask(ctx, orders => answer(orders));       // call it from any thread when the reply arrives
+    return null;                                       // no orders yet
+}
+```
+
+`MyServer` is your own network code. `ctx` is a copy, so you can keep it and read it on another thread.
+
+- **A reply is read as two things only**: an order is a `Dictionary<string, object>`, and a number is an `int` or `long`. Objects from a JSON library and `double` values are dropped, so convert them first.
+- Network access needs the `network` permission in your own `manifest.xml`.
+- While waiting, enemies show "……" over their heads. The player sees the seconds left and can click "Skip wait".
+- If no reply comes in time, they act on their own this turn. A late reply is ignored.
+- The question goes out while the enemy turn is still playing, so a quick reply is not noticeable.
+- Several mods wait at the same time.
+
+### When a commander goes wrong
+
+When an order is not followed, the log line starts with `[指挥]` and says who and why; that order is dropped and the enemy acts on its own. A refused registration, a function that threw, and a late reply start with `[登记]`. If your function throws, it is not called again in that room.
+
+- You are asked once per turn. Hovering and previews never call your function.
+- To list the cells, The Long Night first works through the enemies' turn on a copy. Modifier functions you registered are called then as well.
+
+**Cards you only meet when commanding**
+
+| Card | What it does |
+|---|---|
+| `rat_flank` | Bites, preferring a cell that pins you between two rats |
+| `rat_screech` | Screeches: other rats move further next turn |
+| `rat_burrow` | Burrows and comes up next to you to bite |
+| `rat_swarm` | Ultimate: winds up a turn, then every rat in the room charges |
+| `meat_call` | Calls rats out of the holes |
+| `scav_truce` | Offers a truce: does not attack, waits for food or water |
+| `scav_call` | Calls for help |
+| `captain_reckon` | Gate Captain only: no counters this turn, fires once per thing you did |
+| `cartel_rally` | Hits and rallies: his people move one cell further next turn |
+| `cartel_shutter` | Goes to close a shutter |
+| `cartel_gun_drug` | Ultimate: numbs his own pain, shoots next turn if he sees you |
+| `cartel_powder` | Throws drug powder |
+| `cartel_inject` | Walks to one of his people and injects him, numbing his pain |
+| `cartel_weld` | Goes to weld a shutter closed |
+| `cartel_binge` | Ultimate: winds up a turn, everyone on his side takes drugs |
+| `cartel_lever` | Ledger boss pulls the lever: every shutter flips next turn |
+| `cartel_open` | Ledger boss has a shutter opened |
+| `cartel_push` | Ledger boss urges his people on: they move further |
+| `gun_cross` | Shoots, preferring a cell that catches you in a crossfire |
+| `gun_band` | Suppressive fire along a line |
+| `merc_guard_two` | Guards two lines; you get shot when you step into either |
+| `merc_relocate` | Sniper changes position, does not shoot |
+| `merc_grab_hard` | On hit, holds you hard; breaking free costs 2 AP |
+| `merc_smoke` | Throws smoke and advances behind it |
+| `use_item` | Uses the consumable he carries |
+| `flee` | Flees towards the door |
+| `move` | Repositions without attacking; not in the pile, only a commander can pick it |
+
 ## What you cannot do yet
 
-- Change The Long Night's own enemies, or place yours in its own sites.
-- Write your own movement for an enemy, new intent cards for guns, or enemies that summon others or open doors.
+- Change the numbers of The Long Night's own enemies, or place yours in its own sites.
+- New intent cards for guns, enemies that summon others or open doors, or choosing which lever or shutter the ledger boss uses.
 - Use your own icon for a new card.
 
 If you need one of these, see [Versions and Requests](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Versions_and_Requests.md).

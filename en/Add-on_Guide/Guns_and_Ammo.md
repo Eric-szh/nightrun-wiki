@@ -409,9 +409,9 @@ If the line is missing, The Long Night reused its saved result. Close the game, 
 gun("yourmod.rifle", new Row { { "source", "yourmod" }, { "enemy_pool", "none" } });
 ```
 
-With `"cartel"`, `enemy_pool` limits the gun to soldiers and Old Grudge enemies in the Cartel Stash. With `"cartel_mercs"`, those enemies and the mercenaries in the Upper Ward Storeroom can get it, and nobody else. Machine guns set to `"cartel"` or `"cartel_mercs"` have an exception: with Upgunned on, veterans and elites elsewhere can get them too.
+With `"cartel"`, `enemy_pool` limits the gun to soldiers and Old Grudge enemies in the Cartel Stash. With `"cartel_mercs"`, those enemies and the mercenaries in the Upper Ward Storeroom can get it, and nobody else. Machine guns follow the same two settings: veterans and elites elsewhere cannot get them either.
 
-These guns never reach enemies: guns that run on energy cells, guns whose `damage_pct` is so low that they do no damage, and guns with `enemy_pool` set to `none`.
+These guns never reach enemies: guns that run on energy cells, guns whose `damage_pct` is so low that they do no damage, and guns with `enemy_pool` set to `none`. `none` only covers picks: a vanilla gun that an enemy always carries, such as the Nestfire of a Thieves' Den thief, stays with him even if set to `none`.
 
 ### How attachments work
 
@@ -909,7 +909,7 @@ For tags and calibers, search for `装备` (equipment):
 |---|---|---|
 | `[装备] 枪 的 nightrun.gun_class 是 "XX"，不认识，按默认分类` (unknown, default class used) | The word is misspelled | Use one from [Reference: tags](#reference-tags) |
 | `[装备] 枪 的 nightrun.gun_barrels 是 5，只认 2 到 4，不起作用` (only 2 to 4, no effect) | Out of range | Write 2 to 4 |
-| `[装备] 枪 的 nightrun.gun_barrels 是 2，这把不是霰弹枪，不起作用` (not a shotgun, no effect) | It only works on shotguns | Add `nightrun.gun_class` set to `shotgun`. Guns with caliber 4 or `caliber_as` 12 also get this line, but there it does work |
+| `[装备] 枪 的 nightrun.gun_barrels 是 2，这把不是霰弹枪，不起作用` (not a shotgun, no effect) | It only works on shotguns | Add `nightrun.gun_class` set to `shotgun` |
 | `[装备] 子弹 带弹药标签但读不出：口径 0 弹种 XX，不算备弹` (caliber or ammo type unreadable, not counted as ammo) | The caliber is outside 1 to 999999, or the ammo type is not one of the four words | See [Ammo](#ammo) |
 | `[装备] 物品 挂的口径数有坏值，已纠正：…` (bad caliber numbers, corrected) | A negative number, or an optimal range below 1 | Fix what the line lists |
 | `[装备] 物品 的 nightrun.caliber_as 是 9，不是能指的口径（22、10、45、12、762、556、50），不认` (not one of the calibers you can copy, ignored) | Only these seven values work | Use one of them |

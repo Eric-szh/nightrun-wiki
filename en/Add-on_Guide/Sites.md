@@ -749,9 +749,9 @@ To list these fields from code, use `site_fields`. It returns field name → des
 | `col` | Required: Column on the map, from 0, at most 20 |
 | `row` | Required: Row on the map, from 0, at most 20 |
 | `kind` | Required: clear, fetch, rest, sneak or trade |
-| `danger` | Danger, 1 to 4; required except for rest |
+| `danger` | Danger, 1 to 4; only shown to the player on the route map, it does not change enemies; required except for rest |
 | `rooms` | Which room group to draw the layout from; required except for rest |
-| `core` | Core room, default false |
+| `core` | Core room: holds the guaranteed target container and uses the core-room alarm reinforcements; default false |
 | `side` | Side branch, default false |
 | `boss` | Boss room, default false; at most one per map, must be clear, always a side branch |
 
@@ -767,7 +767,7 @@ To list these fields from code, use `site_fields`. It returns field name → des
 | `b` | Required: The other end, same format |
 | `kind` | normal (default), rubble, or shortcut (opens after the core room is beaten); links to an entry or exit must be normal |
 | `path` | How the line bends from a to b: hv (default), vh, hvh, vhv |
-| `mid` | Where the middle part of hvh or vhv runs, in half cells: 5 means column (row) 2.5 |
+| `mid` | Where the middle part of hvh or vhv runs, in half tiles: 5 means column (row) 2.5; default 0 |
 
 **One exit in `exits`**
 
@@ -775,15 +775,15 @@ To list these fields from code, use `site_fields`. It returns field name → des
 |---|---|
 | `col` | Required: Column on the map, at most 20 |
 | `row` | Required: Row on the map, at most 20 |
-| `goods` | Required: Which class of goods it gives, a name from loot.classes |
+| `goods` | Required: Which class of goods it gives: a key of loot.classes |
 
 **One layout in `rooms`**
 
 | Field | What to write |
 |---|---|
 | `map` | Required: One string per row, all the same length; see the character list; at most 40 rows of 40 characters |
-| `private` | Someone's home: opening containers counts as theft, default false |
-| `holes` | Rats still waiting in the holes, default 0; at most 50 |
+| `private` | Someone's home: opening containers counts as theft, default false; reputation only drops if board has an owner |
+| `holes` | Rats still waiting in the holes, default 0; at most 50. Only matters if the layout has a hole (o) |
 | `patrols` | Patrols: a list of [x1, y1, x2, y2]; someone must stand at the start |
 
 **`loot`**
@@ -795,7 +795,7 @@ To list these fields from code, use `site_fields`. It returns field name → des
 | `hot` | Required: Hot tier |
 | `jackpot` | Required: Jackpot tier |
 | `junk` | Junk, default none |
-| `junk_pct` | Percent chance of junk, taken out of the common tier's odds and never larger than them; default 0 |
+| `junk_pct` | Percent chance of junk, taken out of the common tier's odds and never larger than them; default 0. Needs junk as well |
 | `tier_basis` | Odds of the four tiers, four numbers adding up to 10000, default 6000, 3000, 900, 100 |
 | `per_box` | Items per container, per target container, per target container in the core room, default 3, 4, 4; each at most 50 |
 | `core_hot` | Guaranteed hot items in the core room, default 1; at most 50 |

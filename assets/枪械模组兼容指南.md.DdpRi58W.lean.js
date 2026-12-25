@@ -1,1 +1,0 @@
-import{_ as i,o as a,c as s,a2 as h}from"./chunks/framework.D06E2E-6.js";const g=JSON.parse('{"title":"附属模组指南","description":"","frontmatter":{},"headers":[],"relativePath":"枪械模组兼容指南.md","filePath":"枪械模组兼容指南.md"}'),n={name:"枪械模组兼容指南.md"};function e(r,t,l,d,k,p){return a(),s("div",null,[...t[0]||(t[0]=[h("",25)])])}const E=i(n,[["render",e]]);export{g as __pageData,E as default};

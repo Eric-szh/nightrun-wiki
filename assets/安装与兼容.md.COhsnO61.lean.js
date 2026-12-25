@@ -1,0 +1,1 @@
+import{_ as i,o as h,c as a,a2 as r}from"./chunks/framework.D06E2E-6.js";const g=JSON.parse('{"title":"安装与兼容","description":"","frontmatter":{},"headers":[],"relativePath":"安装与兼容.md","filePath":"安装与兼容.md"}'),n={name:"安装与兼容.md"};function e(l,t,d,m,u,f){return h(),a("div",null,[...t[0]||(t[0]=[r("",14)])])}const w=i(n,[["render",e]]);export{g as __pageData,w as default};

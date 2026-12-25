@@ -2,7 +2,7 @@
 
 This guide is for authors who want their mod to work with Probably Stolen: The Long Night: bring your guns on a Night Run, or add new fire modes, modifiers and sites.
 
-Written for The Long Night 0.3.7.1 (interface version 4).
+Written for The Long Night 0.3.8 (interface version 6).
 
 ## What do you want to do?
 
@@ -17,6 +17,9 @@ Written for The Long Night 0.3.7.1 (interface version 4).
 | Change hit chance, damage or AP, apply a state, or act at a certain moment | Registering | [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md) |
 | Add a site to the objective board | Registering | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md) |
 | Make an enemy for your own site, or a new kind of attack | Registering | [Enemies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md) |
+| Let your own code decide how enemies fight each turn | Registering | [Let your code decide how enemies fight](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#let-your-code-decide-how-enemies-fight) |
+| Add a companion, pet or machine, controlled by the player or acting by itself | Registering | [Allies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md) |
+| Keep some items when the player goes down, for example in a hidden pouch | Registering | [Keep items when the player goes down](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md#keep-items-when-the-player-goes-down) |
 | Read a gun's Night Run numbers, or find out whether the player is on a Night Run | Queries | [Queries and Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md) |
 | Find out why a registration did nothing | | [Log Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Log_Messages.md) |
 | Ask for something that is not here | | [Versions and Requests](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Versions_and_Requests.md) |
@@ -56,10 +59,10 @@ Register inside `ModHook.OnModItemDirectoryInit`. It is called once, the first t
 
 ## Requirements
 
-- **No reference to The Long Night's files**, and no permissions to declare. Registering uses built-in .NET types only.
+- **No reference to The Long Night's files**, and no permissions to declare for registering. Registering uses only types that come with .NET and the game.
 - **Whether to list it as a prerequisite**: if your mod works without The Long Night, do not. If it only adds things to The Long Night, you may, and the mod menu will then tell players who do not have it.
 - **Mod ID**: `source` in a registration must match the ID in `manifest.xml` exactly. The Long Night uses it to find your localization table and icons, and to remove your registrations when the player disables your mod.
 
 ## Sample mod
 
-The public repository has a mod that builds as is: [sample_mod](https://github.com/Eric-szh/nightrun/tree/main/sample_mod). It registers a gun, a fire mode, a site and an enemy. The examples in this guide are in its `Examples` folder, and all of them compile.
+The public repository has a mod that builds as is: [sample_mod](https://github.com/Eric-szh/nightrun/tree/main/sample_mod). It registers a gun, a fire mode, a site, an enemy and an ally. The examples in this guide are in its `Examples` folder, and all of them compile.

@@ -1,0 +1,1 @@
+import{_ as i,o as a,c as h,a2 as r}from"./chunks/framework.D06E2E-6.js";const o=JSON.parse('{"title":"鼠群","description":"","frontmatter":{},"headers":[],"relativePath":"鼠群.md","filePath":"鼠群.md"}'),n={name:"鼠群.md"};function d(e,t,l,u,m,f){return a(),h("div",null,[...t[0]||(t[0]=[r("",22)])])}const g=i(n,[["render",d]]);export{o as __pageData,g as default};

@@ -40,13 +40,12 @@ private static GameItem Knife()
     item.SetGameItemType("WEAPON");
     item.SetGameItemType("MELEE_WEAPON");                 // This is what The Long Night looks for
     item.EnableTag("BLADE_ITEM_TAG");                     // A blade; without this line it is blunt
-    item.SetValue(115);                                   // The price in the store
-    item.unitBaseValue = 115;                             // The Long Night sets the damage from this
+    item.SetValue(115);                                   // The price in the store; The Long Night sets the damage from it too
     return item;
 }
 ```
 
-**Set both values.** `SetValue` only sets the store price. The Long Night works out damage from `unitBaseValue`. If you leave that out it is 0, and the damage is always the lowest for its kind.
+The Long Night works out damage from the price you give `SetValue`.
 
 **How to check**: point at it in your store. The tooltip should say "[Night Run] Blade: Damage 32". That is the number for this knife without a condition; the next section shows where it comes from. If the tooltip is cut short, hold Left Shift.
 
@@ -366,7 +365,6 @@ Melee weapons and plates write nothing to the log. Use this table:
 | What you see | Why |
 |---|---|
 | The tooltip has no "[Night Run]" section | A melee weapon without `SetGameItemType("MELEE_WEAPON")`, or a plate without `InitArmorPlate`. For throwables, see the log below |
-| The damage is always the lowest for its kind | `unitBaseValue` is not set |
 | You added a tag and the number did not change | `Enable()` is missing, or an integer was written with `SetString` or `SetFloat`. Use `SetInt` |
 | You changed the code and the one in your store did not change | Items already in the save keep their old tags and values. Get a new one |
 | A knife says "Blunt" | It has no `BLADE_ITEM_TAG`, or `nightrun.melee_class` holds a wrong word |

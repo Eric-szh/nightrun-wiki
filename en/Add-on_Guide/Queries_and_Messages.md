@@ -19,7 +19,7 @@ Ask The Long Night something from code, or get told when a Night Run starts and 
 | Which fields a registration takes | [Functions that list fields](#functions-that-list-fields) |
 | When a Night Run starts and ends | [Messages](#messages) |
 
-One function works the other way round: when your mod changes a gun, call [gun_changed](#gun_changed) to tell The Long Night.
+Two functions work the other way round: when your mod changes a gun, call [gun_changed](#gun_changed) to tell The Long Night. To keep some items when the player goes down, use [register_keepsake](#keep-items-when-the-player-goes-down).
 
 ## Ask once
 
@@ -56,7 +56,7 @@ A `null` from `Lookup` is not the same as a `null` from the function itself. `gu
 
 ### Check the version first
 
-`api_version` returns an integer. It goes up by one when functions or fields are added. Existing ones are never renamed or removed. It is 3 now.
+`api_version` returns an integer. It goes up by one when functions or fields are added. Existing ones are never renamed or removed. It is 6 now.
 
 ```csharp
 private static bool NightRunReady()
@@ -92,7 +92,7 @@ Returns the interface version.
 Func<int>
 ```
 
-- **Returns**: an integer, 3 now.
+- **Returns**: an integer, 5 now.
 - **Example**: see [Check the version first](#check-the-version-first).
 
 ### in_run
@@ -385,6 +385,72 @@ Get these with `Lookup` too. The page on the right explains how to use them.
 | `drop_state` | `Func<string, string, bool>` | Removes it | [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md) |
 | `register_site` | `Action<string, Row>` | Adds a site | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md) |
 | `register_site_moment` | `Action<string, string, string, string, Row, Action<Row>>` | Does something when the player sets out for your site, enters a room, or finishes | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md) |
+| `register_keepsake` | `Action<string, string, Func<GameItem, bool>>` | Decides which items are kept when the player goes down | [Keep items when the player goes down](#keep-items-when-the-player-goes-down) |
+
+## Keep items when the player goes down
+
+When the player goes down on a Night Run, everything found is lost, and without insurance so is everything they brought. Register a function and The Long Night asks it about one item at a time. Items you say yes to are sent back to the store. Available from interface version 6.
+
+**When to use it**: your mod protects some items, for example a hidden pouch in the backpack or a locked case.
+
+Register once, in `ModHook.OnModItemDirectoryInit`. You do not need to register again after loading a save, and nothing is written to the save.
+
+If the pouch is an item of its own, return true for that item. Everything inside it is kept too:
+
+```csharp
+private static void KeepPouch()
+{
+    var keep = ModHelper.Lookup<Action<string, string, Func<GameItem, bool>>>("nightrun", "register_keepsake");
+    if (keep == null) return;                            // No Long Night, or below version 6
+    keep("yourmod", "pouch", item => item.identifier == "yourmod.pouch");
+}
+```
+
+If the pouch is an extra grid you added to the backpack, check whether the item is in that grid. Keep `_layer` pointing at the grid in use now: set it again every time you create or find the grid. After loading a save or changing backpacks the grid is a new object. If `_layer` still points at the old one, the function always answers no, and no error is shown.
+
+```csharp
+private static GameInventory _layer;                    // The extra grid you added to the backpack. Set it again after a load or a new backpack
+
+private static void KeepLayer()
+{
+    var keep = ModHelper.Lookup<Action<string, string, Func<GameItem, bool>>>("nightrun", "register_keepsake");
+    if (keep == null) return;
+    keep("yourmod", "layer", item => _layer != null && item.parentInventory == _layer);
+}
+```
+
+### register_keepsake
+
+```csharp
+Action<string, string, Func<GameItem, bool>>
+```
+
+| Parameter | What to pass |
+|---|---|
+| 1st | Your mod ID |
+| 2nd | A name you choose, without colons or vertical bars. Registering the same name again replaces the earlier one |
+| 3rd | The function. It gets one item and returns true to keep it |
+
+**When it is called**
+
+- **When the player goes down**: with or without insurance, at most once per item. All items are asked about before any of them is moved, so carried items are still in their original grids. On extraction, or when the player gives up, it is not called for carried items.
+- **When the premium is worked out**: for every item carried, when the objective board shows the premium and when the player pays it on departure. Items you keep, and anything inside them, do not count toward the premium.
+- **When an item has been taken**: for that item, when the enemy holding it runs out of the room, or when the run ends and it has not been recovered. If you keep it, it goes back to the store however the run ends.
+
+**Which items**: those in equipment slots, the backpack and pockets, anything inside them, items on the ground, and items taken by enemies and not recovered. Items the player brought, found or stole all count. Items left in a searched box are not asked about.
+
+**What happens to kept items**
+
+- They go back to the store, and a notice says where. If the store is full they go to the Temporary Storage Bay. If that is full too, they are lost. With insurance, the player's own items that are still being carried are safe anyway: they come home as usual, with no notice.
+- If you keep a container, everything inside it is kept. You do not have to answer yes for each item.
+- Stolen goods that are kept still cost reputation. When the player goes down or gives up, only the ones that were kept count.
+- The number of lost items in the summary leaves out the ones that were kept.
+
+**What the function can read**: anything on the item, such as `identifier`, its tags, `parentInventory` (the grid it is in) and `parentInventory.GetParentItem()` (the item holding it). An item taken by an enemy, or left on the ground in another room, is not in any grid, so its `parentInventory` is `null`. Check for that first.
+
+**What the function should not do**: only look. Do not move, destroy or change items. It is called repeatedly while the premium is on screen, so keep it fast.
+
+**If it fails**: when the function throws an exception, that item is not kept and the other items are still asked about. One line goes to the log; the same error is only logged once. Once the player turns your mod off, it is no longer called.
 
 ## Messages
 
@@ -447,9 +513,10 @@ The Long Night writes the reason to `%USERPROFILE%\AppData\LocalLow\Questing Goo
 
 | Log line | Why | What to do |
 |---|---|---|
-| `[接口] 给别的 mod 的公开接口已挂上（版本 4）` (the public interface for other mods is ready, version 4) | The Long Night is ready. The number is the interface version | Nothing. If the line is missing, The Long Night did not load |
+| `[接口] 给别的 mod 的公开接口已挂上（版本 6）` (the public interface for other mods is ready, version 6) | The Long Night is ready. The number is the interface version | Nothing. If the line is missing, The Long Night did not load |
 | `!! [接口] gun_stats 出错（只记这一次）：…` (gun_stats failed, logged only once) | Reading the item caused an error, and the query treated it as not a gun. Each function logs only its first error | Read the error that follows. Most often the gun lacks a vanilla tag |
 | `[登记枪] read_config 没有这个配置：XX` (no such setting) | The name is misspelled, or this version no longer has the setting | Check upper and lower case, and fall back to your own default |
+| `[登记] yourmod 的 pouch：倒下不丢的函数出错，这件当作不留：…` (the function failed, this item is not kept) | Your `register_keepsake` function threw an exception | Read the error that follows. Most often `parentInventory` was `null` and the code did not check for it |
 
 If your own function fails when a message arrives, the reason is in `Player.log`, two folders up. Search for `message handler on 'nightrun:`.
 

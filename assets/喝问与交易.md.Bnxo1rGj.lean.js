@@ -1,0 +1,1 @@
+import{_ as i,o as a,c as h,a2 as r}from"./chunks/framework.D06E2E-6.js";const k=JSON.parse('{"title":"喝问与交易","description":"","frontmatter":{},"headers":[],"relativePath":"喝问与交易.md","filePath":"喝问与交易.md"}'),n={name:"喝问与交易.md"};function e(l,t,d,u,m,f){return a(),h("div",null,[...t[0]||(t[0]=[r("",20)])])}const g=i(n,[["render",e]]);export{k as __pageData,g as default};
