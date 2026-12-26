@@ -8,7 +8,7 @@ We only add to these. Nothing is removed or renamed:
 
 - The tags in this guide, such as `nightrun.gun_class`.
 - The names of the register and query functions, and the fields a registration takes.
-- The names of the two messages and the keys inside them.
+- The names of the messages and the keys inside them.
 - The four loot tables The Long Night adds to the vanilla loot tables: `nightrun.rat_storage`, `nightrun.scav_camp`, `nightrun.thieves_den` and `nightrun.cartel_stash`. Their contents change with balance.
 - The window names of the Night Run gear slots: `nightrun_left`, `nightrun_right`, `nightrun_armor`, `nightrun_armor2`, `nightrun_utility` and `nightrun_utility2`.
 - The item tag `nightrun.kills`, see [Queries and Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md).
@@ -31,6 +31,7 @@ Numbers change with balance. The in-game tooltip is always current. To read the 
 | 3 | 0.3.7 | Registering guns, fire modes, modifiers, states, moments and sites. Version 2 was never released on its own; everything in it is part of this one |
 | 4 | 0.3.7.1 | Registering enemies and intent cards; `legend` on a site, and enemies in `people`; the `card_played` moment |
 | 6 | 0.3.8 | `register_commander`: your code decides how enemies fight each turn. `register_keepsake`: decide which items are kept when the player goes down. `register_ally` and `register_action`: allies and buttons. The `place`, `take_back`, `strike` and `shift` actions; `who` on moments; `ally`, `ours` and `all` on modifiers; lists of integers in states. Version 5 was never released on its own; everything in it is part of this one |
+| 7 | Next release | Two messages: `nightrun:item_destroyed` (an item was destroyed) and `nightrun:boss_prize` (a boss prize was opened); the `strike_line`, `strike_blast` and `drop_item` actions; `line` and `blast` to ask about tiles in functions such as a button's `cells` |
 
 Tags do not depend on the interface version:
 

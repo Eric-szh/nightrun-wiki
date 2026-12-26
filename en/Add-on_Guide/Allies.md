@@ -13,7 +13,7 @@ An ally is another person or thing on the player's side. The player can control 
 | Ally | `register_ally` | How much health and AP a kind of ally has, how far it walks, and who controls it. |
 | Button | `register_action` | An extra command at the bottom left for the hero or an ally. It is how allies are placed and how they attack. |
 | Acting by itself | The ally's `brain` field | Your function, which decides where it walks next or which button it presses. |
-| Actions | `ctx` of button and moment functions | `place` puts an ally down, `take_back` takes it back, `strike` hits, `shift` moves a person. |
+| Actions | `ctx` of button and moment functions | `place` puts an ally down, `take_back` takes it back, `strike` hits, `shift` moves a person, `strike_line` strafes, `strike_blast` bombs, `drop_item` air drops. |
 
 Register inside `ModHook.OnModItemDirectoryInit`. Nothing is accepted while the player is in a room.
 
@@ -414,6 +414,137 @@ private static void Push(Row ctx)
 {
     var shift = (Func<Row, Row>)ctx["shift"];
     shift(new Row { { "target", ctx["target"] }, { "how", "push" }, { "cells", 2 } });
+}
+```
+
+## Call for support: strafing, bombing, air drop
+
+These three actions need interface version 7. All work in button functions and moment functions, and all are `Func<Row, Row>`. To have them happen only when the player presses a button, call them from a button function only.
+
+### strike_line
+
+Fires a straight line starting next to `by`. Everyone standing on it is hit once: it always hits, and armor applies. Walls, closed doors and boxes stop the line.
+
+| Argument | What to write | If omitted |
+|---|---|---|
+| `by` | Where it is fired from, the hero or an ally only. | Whoever pressed the button; `who` in moment functions. |
+| `dir` | `up`, `down`, `left`, `right`, `up_left`, `up_right`, `down_left`, `down_right`. | On a button with `pick` `dir` or `dir8`, the direction picked; required elsewhere. |
+| `range` | Longest distance in tiles, 1 to 60. | 8. |
+| `damage` | Damage to each person. | 0. |
+| `through` | `true`: shoots through boxes. | Stops at boxes. |
+| `more` | Percent extra damage to each for every additional person on the line. | 0. |
+| `wear` | Extra armor durability burned off. | 0. |
+| `spare` | `hero` spares the hero, `ours` spares the hero and allies. | Both sides are hit. |
+| `sound` | Plays a sound from your mod. | Silent. |
+| `look` | `laser` draws it as a laser. | A thin line. |
+
+Returns `ok`, `hit` (people on the line) and `cells` (tiles covered). If nothing was done, `why` is `over`, `by`, `dir` or `guard`.
+
+### strike_blast
+
+Explodes on a tile and counts like a thrown explosive: full damage in the middle, a third less for each ring outward, nothing behind walls, cover gives evasion, armor applies, and shutters are damaged too. There is no scatter and no range or sight check; limit it with the button's `range` and `sight`. To drop several bombs at random, pick the tiles with `roll` and call it once per bomb.
+
+| Argument | What to write | If omitted |
+|---|---|---|
+| `cell`, or `x` and `y` | The tile. | Required. |
+| `by` | Who it counts as, the hero or an ally only. | Whoever pressed the button; `who` in moment functions. |
+| `damage` | Damage in the middle, 0 to 9999. | 0. |
+| `radius` | Rings outward, 0 to 2. | 1. |
+| `spare` | `hero` spares the hero, `ours` spares the hero and allies. | Both sides are hit, including the one who called it. |
+| `noise` | How loud, 0 to 4. | 4, heard across the whole room. |
+| `sound` | Plays a sound from your mod when it explodes. | An explosion. |
+
+Returns `ok`, `hit` (people caught) and `cells` (tiles covered). If nothing was done, `why` is `over`, `by`, `cell` (a wall, a gap, a closed door or outside the map) or `guard`.
+
+### drop_item
+
+Drops items onto the room's ground. They count as loot of this trip and are not stolen. You lose them if you go down. When you get out, only what you carry comes home; what is left on the ground stays behind (machines the backpack cannot hold, such as hydroponics racks or furnaces, are sent home anyway).
+
+| Argument | What to write | If omitted |
+|---|---|---|
+| `item` | Item ID, from the base game, The Long Night or your own mod. | Required. |
+| `count` | How many, 1 to 10. | 1. |
+| `cell`, or `x` and `y` | Which tile it is shown falling on. The items go to the ground panel regardless. | The tile of whoever pressed the button. |
+| `sound` | Plays a sound from your mod when it lands. | A dull thud. |
+
+Returns `ok`, which only means it was recorded. If not, `why` is `over`, `item` (missing or not text) or `cell` (given but outside the map).
+
+- The items are created when the animation reaches that moment; previews create nothing.
+- What does not fit on the ground is kept and added to Spoils when you leave the room.
+- At most 30 items are dropped each time you enter a room; the rest are not dropped.
+- A wrong item ID writes a line in the log and gives nothing. AP is not refunded.
+
+### Ask which tiles are covered
+
+Functions of fields such as `cells` and `can` have two more read-only actions: `line` takes `dir`, `range` and `through`, and `blast` takes `cell` and `radius`. Both return `ok` and `cells`, exactly matching what would really be hit. Button functions and moment functions can use them too.
+
+### Example: call support once per trip
+
+Pick a tile: shell it, strafe toward it, then drop two boxes of ammo. It works once per trip, remembered by a state whose `ends` is `trip`.
+
+```csharp
+static Row SupportButton()
+{
+    return new Row
+    {
+        { "name", "yourmod:support" },
+        { "desc", "yourmod:support_desc" },
+        { "who", "hero" },
+        { "pick", "cell" },                           // pick a tile
+        { "sight", false },                           // tiles out of sight are fine
+        { "ap", 1 },
+        // unavailable once used this trip
+        { "can", new Func<Row, object>(ctx => ((Row)((Row)ctx["hero"])["states"]).ContainsKey("support_used") ? "yourmod:support_used" : null) },
+        { "cells", new Func<Row, object>(SupportCells) },
+    };
+}
+
+// painted while aiming: the blast area plus the strafing line
+static object SupportCells(Row ctx)
+{
+    var blast = (Func<Row, Row>)ctx["blast"];
+    var cells = new List<Row>((Row[])blast(new Row { { "cell", ctx["cell"] }, { "radius", 1 } })["cells"]);
+    string dir = Toward((Row)ctx["hero"], (Row)ctx["cell"]);
+    if (dir != null) cells.AddRange((Row[])((Func<Row, Row>)ctx["line"])(new Row { { "dir", dir }, { "range", 8 } })["cells"]);
+    return cells.ToArray();
+}
+
+static void Support(Row ctx)
+{
+    // shell first: refund if this tile cannot be shelled
+    var boom = (Func<Row, Row>)ctx["strike_blast"];
+    Row hit = boom(new Row { { "cell", ctx["cell"] }, { "damage", 60 }, { "radius", 1 }, { "spare", "hero" } });
+    if (!(bool)hit["ok"]) { ((Func<Row, Row>)ctx["refuse"])(new Row()); return; }
+
+    // then strafe toward it
+    string dir = Toward((Row)ctx["hero"], (Row)ctx["cell"]);
+    if (dir != null) ((Func<Row, Row>)ctx["strike_line"])(new Row { { "dir", dir }, { "range", 8 }, { "damage", 20 }, { "spare", "hero" } });
+
+    // drop two boxes of ammo onto the room's ground
+    ((Func<Row, Row>)ctx["drop_item"])(new Row { { "item", "nightrun.ammo_45" }, { "count", 2 }, { "cell", ctx["cell"] } });
+
+    ((Func<Row, Row>)ctx["set_state"])(new Row { { "name", "support_used" } });
+}
+
+// which of the eight directions; null on the hero's own tile
+static string Toward(Row from, Row to)
+{
+    int dx = (int)to["x"] - (int)from["x"], dy = (int)to["y"] - (int)from["y"];
+    string across = dx != 0 && Math.Abs(dx) * 2 >= Math.Abs(dy) ? (dx > 0 ? "right" : "left") : null;
+    string along = dy != 0 && Math.Abs(dy) * 2 >= Math.Abs(dx) ? (dy > 0 ? "down" : "up") : null;
+    return along == null ? across : across == null ? along : along + "_" + across;
+}
+
+public static void Register(Func<string, object> lookup)
+{
+    var version = lookup("api_version") as Func<int>;
+    // these three need interface version 7
+    if (version == null || version() < 7) return;
+    var action = lookup("register_action") as Action<string, string, Row, Action<Row>>;
+    var state = lookup("register_state") as Action<string, string, Row>;
+    // once per trip: a state on the hero that lasts until the trip ends
+    state("yourmod", "support_used", new Row { { "on", "unit" }, { "ends", "trip" } });
+    action("yourmod", "support", SupportButton(), Support);
 }
 ```
 

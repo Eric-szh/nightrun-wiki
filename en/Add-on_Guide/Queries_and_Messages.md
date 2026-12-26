@@ -1,6 +1,6 @@
 # Queries and Messages
 
-Ask The Long Night something from code, or get told when a Night Run starts and ends. Queries and messages are available from The Long Night 0.3.1. `read_config` and the functions that list fields are available from 0.3.7 (interface version 3).
+Ask The Long Night something from code, or get told when a Night Run starts or ends, an item is destroyed or a boss prize is opened. Queries and messages are available from The Long Night 0.3.1. `read_config` and the functions that list fields are available from 0.3.7 (interface version 3).
 
 **When to use it**: your mod should react to a Night Run. For example, show a gun's Night Run damage in your own window, or hold back a popup while the player is on a Night Run.
 
@@ -18,6 +18,7 @@ Ask The Long Night something from code, or get told when a Night Run starts and 
 | The value of one of The Long Night's settings | [read_config](#read_config) |
 | Which fields a registration takes | [Functions that list fields](#functions-that-list-fields) |
 | When a Night Run starts and ends | [Messages](#messages) |
+| What the player destroyed, and which boss prize they opened | [Messages](#messages) |
 
 Two functions work the other way round: when your mod changes a gun, call [gun_changed](#gun_changed) to tell The Long Night. To keep some items when the player goes down, use [register_keepsake](#keep-items-when-the-player-goes-down).
 
@@ -56,7 +57,7 @@ A `null` from `Lookup` is not the same as a `null` from the function itself. `gu
 
 ### Check the version first
 
-`api_version` returns an integer. It goes up by one when functions or fields are added. Existing ones are never renamed or removed. It is 6 now.
+`api_version` returns an integer. It goes up by one when functions or fields are added. Existing ones are never renamed or removed. It is 7 now.
 
 ```csharp
 private static bool NightRunReady()
@@ -92,7 +93,7 @@ Returns the interface version.
 Func<int>
 ```
 
-- **Returns**: an integer, 5 now.
+- **Returns**: an integer, 7 now.
 - **Example**: see [Check the version first](#check-the-version-first).
 
 ### in_run
@@ -454,7 +455,7 @@ Action<string, string, Func<GameItem, bool>>
 
 ## Messages
 
-The Long Night sends one message when a Night Run starts and one when it ends. Subscribe with the game's `ModHelper.OnMessage` in your mod's `Init`, once. Without The Long Night nothing arrives and nothing breaks.
+The Long Night sends a message when a Night Run starts, when it ends, when an item is destroyed and when a boss prize is opened. Subscribe with the game's `ModHelper.OnMessage` in your mod's `Init`, once. Without The Long Night nothing arrives and nothing breaks.
 
 ```csharp
 ModHelper.OnMessage(string listenerModId, string channel, Action<string, object> handler)
@@ -463,8 +464,9 @@ ModHelper.OnMessage(string listenerModId, string channel, Action<string, object>
 | Parameter | What to pass |
 |---|---|
 | `listenerModId` | Your own mod ID, not someone else's |
-| `channel` | `"nightrun:arrived"` or `"nightrun:left"` |
+| `channel` | `"nightrun:arrived"`, `"nightrun:left"`, `"nightrun:item_destroyed"` or `"nightrun:boss_prize"` |
 | `handler` | The function to call. Its 1st argument is the mod that sent the message, always `nightrun`. The 2nd is the content, a `Dictionary<string, object>` |
+If the player reloads and plays the trip again, the same event is sent again. Keep anything you record (tokens granted, unlocks) in the save, so it rolls back with it.
 
 ### nightrun:arrived
 
@@ -507,13 +509,65 @@ private static void ListenLeft()
 }
 ```
 
+### nightrun:item_destroyed
+
+The player pressed Destroy in the destroy window and the item is gone. One message per item: things inside a box and attachments on a gun each send their own. Nothing is sent for things left on the ground, thrown away on the way home, or lost when going down. Available from interface version 7.
+
+| Key | Type | What it is |
+|---|---|---|
+| `id` | `string` | The item ID |
+| `value` | `long` | The estimated value of this item alone, without what is inside it |
+| `count` | `int` | How many are in the stack, 1 if it is not stacked |
+
+- **The `value`s of the messages from one destroy add up to the estimated value in the outermost item's tooltip.** Just add them; nothing is counted twice.
+- **Stacks**: the destroy slot holds only one of a stack; dragging a stack in splits one off and leaves the rest where it was, so an item put straight into the slot has `count` 1. A stack inside a box arrives with `count` above 1: `value` is the price of one, and the box's tooltip also counts only one. For the whole stack, multiply by `count`.
+- **Boxes whose tooltip ignores the contents**: for boxes that come with a lock (the security crate, for example), locked or not, the tooltip value leaves out what is inside, so each thing inside has a `value` of 0.
+
+```csharp
+private static void ListenDestroyed()
+{
+    ModHelper.OnMessage("yourmod", "nightrun:item_destroyed", (sender, payload) =>
+    {
+        var p = (Row)payload;
+        Debug.Log("[yourmod] destroyed " + p["id"] + ", value " + (long)p["value"] + ", count " + (int)p["count"]);
+    });
+}
+```
+
+### nightrun:boss_prize
+
+The player opened the prize of a boss fight. Sent once per room or chest; nothing is sent when the roll fails or there is no prize. Available from interface version 7.
+
+| Key | Type | What it is |
+|---|---|---|
+| `location` | `string` | The site ID, for example `nightrun.thieves_den` |
+| `gate` | `int` | Which gate of the upper district: 0, 1 or 2. -1 at other sites |
+| `item` | `string` | The item ID of the prize |
+
+When it is sent:
+
+- **The boss rooms of the rat storage, the scavenger camp, the thieves' den and the cartel stash**: after clearing the room and leaving it, when the loot window holding the prize opens.
+- **The upper district**: when the player swipes open the prize chest outside the captain's gate. It is sent again when a later chest holds a prize.
+- **Sites registered by other authors**: as in the first line. A registered site has no prize of The Long Night's own; it drops a vanilla attachment only when the player turns "custom prizes" off in the mod settings, and only then is the message sent.
+
+```csharp
+private static void ListenBossPrize()
+{
+    ModHelper.OnMessage("yourmod", "nightrun:boss_prize", (sender, payload) =>
+    {
+        var p = (Row)payload;
+        Debug.Log("[yourmod] prize " + p["item"] + " at " + p["location"] + ", gate " + (int)p["gate"]);
+    });
+}
+```
+
 ## Troubleshooting
 
 The Long Night writes the reason to `%USERPROFILE%\AppData\LocalLow\Questing Goose Studio\Probably Stolen\ModData\nightrun\probe_latest.txt`. Open it in Notepad and search for the text below. The log is in Chinese.
 
 | Log line | Why | What to do |
 |---|---|---|
-| `[接口] 给别的 mod 的公开接口已挂上（版本 6）` (the public interface for other mods is ready, version 6) | The Long Night is ready. The number is the interface version | Nothing. If the line is missing, The Long Night did not load |
+| `[接口] 给别的 mod 的公开接口已挂上（版本 7）` (the public interface for other mods is ready, version 7) | The Long Night is ready. The number is the interface version | Nothing. If the line is missing, The Long Night did not load |
 | `!! [接口] gun_stats 出错（只记这一次）：…` (gun_stats failed, logged only once) | Reading the item caused an error, and the query treated it as not a gun. Each function logs only its first error | Read the error that follows. Most often the gun lacks a vanilla tag |
 | `[登记枪] read_config 没有这个配置：XX` (no such setting) | The name is misspelled, or this version no longer has the setting | Check upper and lower case, and fall back to your own default |
 | `[登记] yourmod 的 pouch：倒下不丢的函数出错，这件当作不留：…` (the function failed, this item is not kept) | Your `register_keepsake` function threw an exception | Read the error that follows. Most often `parentInventory` was `null` and the code did not check for it |

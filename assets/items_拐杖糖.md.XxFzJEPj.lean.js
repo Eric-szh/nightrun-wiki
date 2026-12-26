@@ -1,0 +1,1 @@
+import{_ as a,o as i,c as e,a2 as h}from"./chunks/framework.D06E2E-6.js";const f=JSON.parse('{"title":"拐杖糖","description":"","frontmatter":{},"headers":[],"relativePath":"items/拐杖糖.md","filePath":"items/拐杖糖.md"}'),r={name:"items/拐杖糖.md"};function n(d,t,l,o,s,m){return i(),e("div",null,[...t[0]||(t[0]=[h("",11)])])}const b=a(r,[["render",n]]);export{f as __pageData,b as default};

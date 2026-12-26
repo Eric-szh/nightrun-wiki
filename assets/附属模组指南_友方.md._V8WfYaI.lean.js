@@ -1,0 +1,1 @@
+import{_ as i,o as a,c as t,a2 as h}from"./chunks/framework.D06E2E-6.js";const o=JSON.parse('{"title":"友方","description":"","frontmatter":{},"headers":[],"relativePath":"附属模组指南/友方.md","filePath":"附属模组指南/友方.md"}'),k={name:"附属模组指南/友方.md"};function n(l,s,p,e,d,E){return a(),t("div",null,[...s[0]||(s[0]=[h("",107)])])}const g=i(k,[["render",n]]);export{o as __pageData,g as default};

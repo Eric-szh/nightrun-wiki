@@ -4439,7 +4439,7 @@ An ally is another person or thing on the player's side. The player can control 
 | Ally | `register_ally` | How much health and AP a kind of ally has, how far it walks, and who controls it. |
 | Button | `register_action` | An extra command at the bottom left for the hero or an ally. It is how allies are placed and how they attack. |
 | Acting by itself | The ally's `brain` field | Your function, which decides where it walks next or which button it presses. |
-| Actions | `ctx` of button and moment functions | `place` puts an ally down, `take_back` takes it back, `strike` hits, `shift` moves a person. |
+| Actions | `ctx` of button and moment functions | `place` puts an ally down, `take_back` takes it back, `strike` hits, `shift` moves a person, `strike_line` strafes, `strike_blast` bombs, `drop_item` air drops. |
 
 Register inside `ModHook.OnModItemDirectoryInit`. Nothing is accepted while the player is in a room.
 
@@ -4843,6 +4843,137 @@ private static void Push(Row ctx)
 }
 ```
 
+## Call for support: strafing, bombing, air drop
+
+These three actions need interface version 7. All work in button functions and moment functions, and all are `Func<Row, Row>`. To have them happen only when the player presses a button, call them from a button function only.
+
+### strike_line
+
+Fires a straight line starting next to `by`. Everyone standing on it is hit once: it always hits, and armor applies. Walls, closed doors and boxes stop the line.
+
+| Argument | What to write | If omitted |
+|---|---|---|
+| `by` | Where it is fired from, the hero or an ally only. | Whoever pressed the button; `who` in moment functions. |
+| `dir` | `up`, `down`, `left`, `right`, `up_left`, `up_right`, `down_left`, `down_right`. | On a button with `pick` `dir` or `dir8`, the direction picked; required elsewhere. |
+| `range` | Longest distance in tiles, 1 to 60. | 8. |
+| `damage` | Damage to each person. | 0. |
+| `through` | `true`: shoots through boxes. | Stops at boxes. |
+| `more` | Percent extra damage to each for every additional person on the line. | 0. |
+| `wear` | Extra armor durability burned off. | 0. |
+| `spare` | `hero` spares the hero, `ours` spares the hero and allies. | Both sides are hit. |
+| `sound` | Plays a sound from your mod. | Silent. |
+| `look` | `laser` draws it as a laser. | A thin line. |
+
+Returns `ok`, `hit` (people on the line) and `cells` (tiles covered). If nothing was done, `why` is `over`, `by`, `dir` or `guard`.
+
+### strike_blast
+
+Explodes on a tile and counts like a thrown explosive: full damage in the middle, a third less for each ring outward, nothing behind walls, cover gives evasion, armor applies, and shutters are damaged too. There is no scatter and no range or sight check; limit it with the button's `range` and `sight`. To drop several bombs at random, pick the tiles with `roll` and call it once per bomb.
+
+| Argument | What to write | If omitted |
+|---|---|---|
+| `cell`, or `x` and `y` | The tile. | Required. |
+| `by` | Who it counts as, the hero or an ally only. | Whoever pressed the button; `who` in moment functions. |
+| `damage` | Damage in the middle, 0 to 9999. | 0. |
+| `radius` | Rings outward, 0 to 2. | 1. |
+| `spare` | `hero` spares the hero, `ours` spares the hero and allies. | Both sides are hit, including the one who called it. |
+| `noise` | How loud, 0 to 4. | 4, heard across the whole room. |
+| `sound` | Plays a sound from your mod when it explodes. | An explosion. |
+
+Returns `ok`, `hit` (people caught) and `cells` (tiles covered). If nothing was done, `why` is `over`, `by`, `cell` (a wall, a gap, a closed door or outside the map) or `guard`.
+
+### drop_item
+
+Drops items onto the room's ground. They count as loot of this trip and are not stolen. You lose them if you go down. When you get out, only what you carry comes home; what is left on the ground stays behind (machines the backpack cannot hold, such as hydroponics racks or furnaces, are sent home anyway).
+
+| Argument | What to write | If omitted |
+|---|---|---|
+| `item` | Item ID, from the base game, The Long Night or your own mod. | Required. |
+| `count` | How many, 1 to 10. | 1. |
+| `cell`, or `x` and `y` | Which tile it is shown falling on. The items go to the ground panel regardless. | The tile of whoever pressed the button. |
+| `sound` | Plays a sound from your mod when it lands. | A dull thud. |
+
+Returns `ok`, which only means it was recorded. If not, `why` is `over`, `item` (missing or not text) or `cell` (given but outside the map).
+
+- The items are created when the animation reaches that moment; previews create nothing.
+- What does not fit on the ground is kept and added to Spoils when you leave the room.
+- At most 30 items are dropped each time you enter a room; the rest are not dropped.
+- A wrong item ID writes a line in the log and gives nothing. AP is not refunded.
+
+### Ask which tiles are covered
+
+Functions of fields such as `cells` and `can` have two more read-only actions: `line` takes `dir`, `range` and `through`, and `blast` takes `cell` and `radius`. Both return `ok` and `cells`, exactly matching what would really be hit. Button functions and moment functions can use them too.
+
+### Example: call support once per trip
+
+Pick a tile: shell it, strafe toward it, then drop two boxes of ammo. It works once per trip, remembered by a state whose `ends` is `trip`.
+
+```csharp
+static Row SupportButton()
+{
+    return new Row
+    {
+        { "name", "yourmod:support" },
+        { "desc", "yourmod:support_desc" },
+        { "who", "hero" },
+        { "pick", "cell" },                           // pick a tile
+        { "sight", false },                           // tiles out of sight are fine
+        { "ap", 1 },
+        // unavailable once used this trip
+        { "can", new Func<Row, object>(ctx => ((Row)((Row)ctx["hero"])["states"]).ContainsKey("support_used") ? "yourmod:support_used" : null) },
+        { "cells", new Func<Row, object>(SupportCells) },
+    };
+}
+
+// painted while aiming: the blast area plus the strafing line
+static object SupportCells(Row ctx)
+{
+    var blast = (Func<Row, Row>)ctx["blast"];
+    var cells = new List<Row>((Row[])blast(new Row { { "cell", ctx["cell"] }, { "radius", 1 } })["cells"]);
+    string dir = Toward((Row)ctx["hero"], (Row)ctx["cell"]);
+    if (dir != null) cells.AddRange((Row[])((Func<Row, Row>)ctx["line"])(new Row { { "dir", dir }, { "range", 8 } })["cells"]);
+    return cells.ToArray();
+}
+
+static void Support(Row ctx)
+{
+    // shell first: refund if this tile cannot be shelled
+    var boom = (Func<Row, Row>)ctx["strike_blast"];
+    Row hit = boom(new Row { { "cell", ctx["cell"] }, { "damage", 60 }, { "radius", 1 }, { "spare", "hero" } });
+    if (!(bool)hit["ok"]) { ((Func<Row, Row>)ctx["refuse"])(new Row()); return; }
+
+    // then strafe toward it
+    string dir = Toward((Row)ctx["hero"], (Row)ctx["cell"]);
+    if (dir != null) ((Func<Row, Row>)ctx["strike_line"])(new Row { { "dir", dir }, { "range", 8 }, { "damage", 20 }, { "spare", "hero" } });
+
+    // drop two boxes of ammo onto the room's ground
+    ((Func<Row, Row>)ctx["drop_item"])(new Row { { "item", "nightrun.ammo_45" }, { "count", 2 }, { "cell", ctx["cell"] } });
+
+    ((Func<Row, Row>)ctx["set_state"])(new Row { { "name", "support_used" } });
+}
+
+// which of the eight directions; null on the hero's own tile
+static string Toward(Row from, Row to)
+{
+    int dx = (int)to["x"] - (int)from["x"], dy = (int)to["y"] - (int)from["y"];
+    string across = dx != 0 && Math.Abs(dx) * 2 >= Math.Abs(dy) ? (dx > 0 ? "right" : "left") : null;
+    string along = dy != 0 && Math.Abs(dy) * 2 >= Math.Abs(dx) ? (dy > 0 ? "down" : "up") : null;
+    return along == null ? across : across == null ? along : along + "_" + across;
+}
+
+public static void Register(Func<string, object> lookup)
+{
+    var version = lookup("api_version") as Func<int>;
+    // these three need interface version 7
+    if (version == null || version() < 7) return;
+    var action = lookup("register_action") as Action<string, string, Row, Action<Row>>;
+    var state = lookup("register_state") as Action<string, string, Row>;
+    // once per trip: a state on the hero that lasts until the trip ends
+    state("yourmod", "support_used", new Row { { "on", "unit" }, { "ends", "trip" } });
+    action("yourmod", "support", SupportButton(), Support);
+}
+```
+
 ## Troubleshooting
 
 Open The Long Night's log and search for your mod ID. See [Log Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Log_Messages.md). The log is in Chinese.
@@ -4861,7 +4992,7 @@ Open The Long Night's log and search for your mod ID. See [Log Messages](https:/
 
 # Queries and Messages
 
-Ask The Long Night something from code, or get told when a Night Run starts and ends. Queries and messages are available from The Long Night 0.3.1. `read_config` and the functions that list fields are available from 0.3.7 (interface version 3).
+Ask The Long Night something from code, or get told when a Night Run starts or ends, an item is destroyed or a boss prize is opened. Queries and messages are available from The Long Night 0.3.1. `read_config` and the functions that list fields are available from 0.3.7 (interface version 3).
 
 **When to use it**: your mod should react to a Night Run. For example, show a gun's Night Run damage in your own window, or hold back a popup while the player is on a Night Run.
 
@@ -4879,6 +5010,7 @@ Ask The Long Night something from code, or get told when a Night Run starts and 
 | The value of one of The Long Night's settings | [read_config](#read_config) |
 | Which fields a registration takes | [Functions that list fields](#functions-that-list-fields) |
 | When a Night Run starts and ends | [Messages](#messages) |
+| What the player destroyed, and which boss prize they opened | [Messages](#messages) |
 
 Two functions work the other way round: when your mod changes a gun, call [gun_changed](#gun_changed) to tell The Long Night. To keep some items when the player goes down, use [register_keepsake](#keep-items-when-the-player-goes-down).
 
@@ -4917,7 +5049,7 @@ A `null` from `Lookup` is not the same as a `null` from the function itself. `gu
 
 ### Check the version first
 
-`api_version` returns an integer. It goes up by one when functions or fields are added. Existing ones are never renamed or removed. It is 6 now.
+`api_version` returns an integer. It goes up by one when functions or fields are added. Existing ones are never renamed or removed. It is 7 now.
 
 ```csharp
 private static bool NightRunReady()
@@ -4953,7 +5085,7 @@ Returns the interface version.
 Func<int>
 ```
 
-- **Returns**: an integer, 5 now.
+- **Returns**: an integer, 7 now.
 - **Example**: see [Check the version first](#check-the-version-first).
 
 ### in_run
@@ -5315,7 +5447,7 @@ Action<string, string, Func<GameItem, bool>>
 
 ## Messages
 
-The Long Night sends one message when a Night Run starts and one when it ends. Subscribe with the game's `ModHelper.OnMessage` in your mod's `Init`, once. Without The Long Night nothing arrives and nothing breaks.
+The Long Night sends a message when a Night Run starts, when it ends, when an item is destroyed and when a boss prize is opened. Subscribe with the game's `ModHelper.OnMessage` in your mod's `Init`, once. Without The Long Night nothing arrives and nothing breaks.
 
 ```csharp
 ModHelper.OnMessage(string listenerModId, string channel, Action<string, object> handler)
@@ -5324,8 +5456,9 @@ ModHelper.OnMessage(string listenerModId, string channel, Action<string, object>
 | Parameter | What to pass |
 |---|---|
 | `listenerModId` | Your own mod ID, not someone else's |
-| `channel` | `"nightrun:arrived"` or `"nightrun:left"` |
+| `channel` | `"nightrun:arrived"`, `"nightrun:left"`, `"nightrun:item_destroyed"` or `"nightrun:boss_prize"` |
 | `handler` | The function to call. Its 1st argument is the mod that sent the message, always `nightrun`. The 2nd is the content, a `Dictionary<string, object>` |
+If the player reloads and plays the trip again, the same event is sent again. Keep anything you record (tokens granted, unlocks) in the save, so it rolls back with it.
 
 ### nightrun:arrived
 
@@ -5368,13 +5501,65 @@ private static void ListenLeft()
 }
 ```
 
+### nightrun:item_destroyed
+
+The player pressed Destroy in the destroy window and the item is gone. One message per item: things inside a box and attachments on a gun each send their own. Nothing is sent for things left on the ground, thrown away on the way home, or lost when going down. Available from interface version 7.
+
+| Key | Type | What it is |
+|---|---|---|
+| `id` | `string` | The item ID |
+| `value` | `long` | The estimated value of this item alone, without what is inside it |
+| `count` | `int` | How many are in the stack, 1 if it is not stacked |
+
+- **The `value`s of the messages from one destroy add up to the estimated value in the outermost item's tooltip.** Just add them; nothing is counted twice.
+- **Stacks**: the destroy slot holds only one of a stack; dragging a stack in splits one off and leaves the rest where it was, so an item put straight into the slot has `count` 1. A stack inside a box arrives with `count` above 1: `value` is the price of one, and the box's tooltip also counts only one. For the whole stack, multiply by `count`.
+- **Boxes whose tooltip ignores the contents**: for boxes that come with a lock (the security crate, for example), locked or not, the tooltip value leaves out what is inside, so each thing inside has a `value` of 0.
+
+```csharp
+private static void ListenDestroyed()
+{
+    ModHelper.OnMessage("yourmod", "nightrun:item_destroyed", (sender, payload) =>
+    {
+        var p = (Row)payload;
+        Debug.Log("[yourmod] destroyed " + p["id"] + ", value " + (long)p["value"] + ", count " + (int)p["count"]);
+    });
+}
+```
+
+### nightrun:boss_prize
+
+The player opened the prize of a boss fight. Sent once per room or chest; nothing is sent when the roll fails or there is no prize. Available from interface version 7.
+
+| Key | Type | What it is |
+|---|---|---|
+| `location` | `string` | The site ID, for example `nightrun.thieves_den` |
+| `gate` | `int` | Which gate of the upper district: 0, 1 or 2. -1 at other sites |
+| `item` | `string` | The item ID of the prize |
+
+When it is sent:
+
+- **The boss rooms of the rat storage, the scavenger camp, the thieves' den and the cartel stash**: after clearing the room and leaving it, when the loot window holding the prize opens.
+- **The upper district**: when the player swipes open the prize chest outside the captain's gate. It is sent again when a later chest holds a prize.
+- **Sites registered by other authors**: as in the first line. A registered site has no prize of The Long Night's own; it drops a vanilla attachment only when the player turns "custom prizes" off in the mod settings, and only then is the message sent.
+
+```csharp
+private static void ListenBossPrize()
+{
+    ModHelper.OnMessage("yourmod", "nightrun:boss_prize", (sender, payload) =>
+    {
+        var p = (Row)payload;
+        Debug.Log("[yourmod] prize " + p["item"] + " at " + p["location"] + ", gate " + (int)p["gate"]);
+    });
+}
+```
+
 ## Troubleshooting
 
 The Long Night writes the reason to `%USERPROFILE%\AppData\LocalLow\Questing Goose Studio\Probably Stolen\ModData\nightrun\probe_latest.txt`. Open it in Notepad and search for the text below. The log is in Chinese.
 
 | Log line | Why | What to do |
 |---|---|---|
-| `[接口] 给别的 mod 的公开接口已挂上（版本 6）` (the public interface for other mods is ready, version 6) | The Long Night is ready. The number is the interface version | Nothing. If the line is missing, The Long Night did not load |
+| `[接口] 给别的 mod 的公开接口已挂上（版本 7）` (the public interface for other mods is ready, version 7) | The Long Night is ready. The number is the interface version | Nothing. If the line is missing, The Long Night did not load |
 | `!! [接口] gun_stats 出错（只记这一次）：…` (gun_stats failed, logged only once) | Reading the item caused an error, and the query treated it as not a gun. Each function logs only its first error | Read the error that follows. Most often the gun lacks a vanilla tag |
 | `[登记枪] read_config 没有这个配置：XX` (no such setting) | The name is misspelled, or this version no longer has the setting | Check upper and lower case, and fall back to your own default |
 | `[登记] yourmod 的 pouch：倒下不丢的函数出错，这件当作不留：…` (the function failed, this item is not kept) | Your `register_keepsake` function threw an exception | Read the error that follows. Most often `parentInventory` was `null` and the code did not check for it |
@@ -5476,7 +5661,7 @@ We only add to these. Nothing is removed or renamed:
 
 - The tags in this guide, such as `nightrun.gun_class`.
 - The names of the register and query functions, and the fields a registration takes.
-- The names of the two messages and the keys inside them.
+- The names of the messages and the keys inside them.
 - The four loot tables The Long Night adds to the vanilla loot tables: `nightrun.rat_storage`, `nightrun.scav_camp`, `nightrun.thieves_den` and `nightrun.cartel_stash`. Their contents change with balance.
 - The window names of the Night Run gear slots: `nightrun_left`, `nightrun_right`, `nightrun_armor`, `nightrun_armor2`, `nightrun_utility` and `nightrun_utility2`.
 - The item tag `nightrun.kills`, see [Queries and Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md).
@@ -5499,6 +5684,7 @@ Numbers change with balance. The in-game tooltip is always current. To read the 
 | 3 | 0.3.7 | Registering guns, fire modes, modifiers, states, moments and sites. Version 2 was never released on its own; everything in it is part of this one |
 | 4 | 0.3.7.1 | Registering enemies and intent cards; `legend` on a site, and enemies in `people`; the `card_played` moment |
 | 6 | 0.3.8 | `register_commander`: your code decides how enemies fight each turn. `register_keepsake`: decide which items are kept when the player goes down. `register_ally` and `register_action`: allies and buttons. The `place`, `take_back`, `strike` and `shift` actions; `who` on moments; `ally`, `ours` and `all` on modifiers; lists of integers in states. Version 5 was never released on its own; everything in it is part of this one |
+| 7 | Next release | Two messages: `nightrun:item_destroyed` (an item was destroyed) and `nightrun:boss_prize` (a boss prize was opened); the `strike_line`, `strike_blast` and `drop_item` actions; `line` and `blast` to ask about tiles in functions such as a button's `cells` |
 
 Tags do not depend on the interface version:
 
@@ -5669,6 +5855,7 @@ namespace YourMod
             GuideFoe.Register(nightrun);
             GuideSite.Register(nightrun);
             GuideAlly.Register(nightrun);
+            GuideSupport.Register(nightrun);   // 接口版本 7，旧版它自己不登记 | Interface version 7; does nothing on older versions
         }
 
         /// <summary>那个地点的货里有一件自己的物品 | The site's loot includes one item of our own</summary>
@@ -6069,6 +6256,10 @@ release_dog,"放出机器狗"
 release_dog_desc,"在身边放下一只机器狗"
 dog_out,"这间房已经放过了"
 recall_dog,"收回机器狗"
+# 呼叫支援 | support
+support,"呼叫支援"
+support_desc,"对选中的格子依次扫射、轰炸，并空投两份弹药；每趟一次"
+support_used,"本趟已经呼叫过"
 ```
 
 ## Localization/en.csv
@@ -6102,4 +6293,8 @@ release_dog,"Release robot dog"
 release_dog_desc,"Put a robot dog down next to you"
 dog_out,"Already released in this room"
 recall_dog,"Recall robot dog"
+# support
+support,"Call support"
+support_desc,"Strafe and bomb the chosen cell, then air drop two lots of ammunition; once per trip"
+support_used,"Already called this trip"
 ```
