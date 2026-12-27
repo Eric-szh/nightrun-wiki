@@ -13,7 +13,7 @@ An ally is another person or thing on the player's side. The player can control 
 | Ally | `register_ally` | How much health and AP a kind of ally has, how far it walks, and who controls it. |
 | Button | `register_action` | An extra command at the bottom left for the hero or an ally. It is how allies are placed and how they attack. |
 | Acting by itself | The ally's `brain` field | Your function, which decides where it walks next or which button it presses. |
-| Actions | `ctx` of button and moment functions | `place` puts an ally down, `take_back` takes it back, `strike` hits, `shift` moves a person, `strike_line` strafes, `strike_blast` bombs, `drop_item` air drops. |
+| Actions | `ctx` of button and moment functions | `place` puts an ally down, `take_back` takes it back, `strike` hits, `shift` moves a person, `strike_line` strafes, `strike_blast` bombs, `drop_item` air drops, `lay` puts things on tiles. |
 
 Register inside `ModHook.OnModItemDirectoryInit`. Nothing is accepted while the player is in a room.
 
@@ -302,9 +302,14 @@ A wrong `name`, `who`, `state`, `items` or `pick` refuses the whole button. A wr
 | `who` | Who has it: `hero`, `ally` (every ally), an ally's registered name, or a list. An ally of another mod is `"mod_id:name"`. | `hero`. |
 | `state` | Only while this state is on the person or the room, written like `state` for modifiers. | No state needed. |
 | `items` | Only while holding or slotting one of these item IDs. Slots only know what The Long Night itself accepts, and the backpack does not count. | No item needed. |
-| `pick` | What to pick after pressing: `none`, `unit` (a person), `near` (an empty adjacent tile), `cell` (a tile), `dir` (up, down, left or right), `dir8` (those plus the four diagonals). | `none`. |
+| `pick` | What to pick after pressing: `none`, `unit` (a person), `near` (an empty adjacent tile), `cell` (a tile), `dir` (up, down, left or right), `dir8` (those plus the four diagonals), `thing` ([something on a tile](#buttons-on-things)). | `none`. |
+| `on` | With `pick` = `thing`: which kinds it applies to, one or a list, see below. | Required with `thing`. |
+| `others` | `true`: also shows on things other mods laid. | Only on your own. |
+| `group` | Group name, a localization key. Buttons of one mod with the same group [share one button](#grouping-and-placing-buttons). | A button of its own. |
+| `group_icon` | Picture of the group button; write it on the first button of the group. | A built-in lightning picture. |
+| `place` | `leave`: next to the Leave button at the bottom left. | With the gear skills. |
 | `side` | Who can be picked: `foe`, `ally`, `ours` (hero and allies) or `any`. | `foe`. |
-| `range` | Farthest pick in tiles. May be a function. | Unlimited. |
+| `range` | Farthest pick in tiles. May be a function. | Unlimited; with `pick` = `thing`, adjacent only (diagonals included). |
 | `sight` | `false`: people and tiles out of sight can be picked too. | Must be visible. |
 | `fallen` | `true`: the fallen can be picked too. | They cannot. |
 | `ap` | AP cost. May be a function. | 1. |
@@ -315,9 +320,43 @@ A wrong `name`, `who`, `state`, `items` or `pick` refuses the whole button. A wr
 
 For fields that may be a function, and for `can` and `cells`, the function receives `actor` (whoever presses), `hero`, `controlled`, `target`, `cell`, `dir`, `round`, `room`, `ap`, `stamina` and `look`. Before anything is picked there is no `target`, `cell` or `dir`. It is asked once per situation and may only read.
 
+### Grouping and placing buttons
+
+Many buttons crowd the bar. `group` folds several into one: clicking it opens a small menu with each name and its AP cost, and picking one is the same as pressing that button. Entries that cannot be used are greyed out, with the reason shown on hover.
+
+```csharp
+row["group"] = "yourmod:support";       // also the name shown when pointing at the group
+row["group_icon"] = "yourmod:radio";    // on the first button of the group
+row["place"] = "leave";                 // next to the Leave button
+```
+
+- The group button shows only the picture, no name.
+- A group with no available button is not drawn; with one left it is still a group.
+- There is room for two next to Leave across all mods (a group counts as one); the rest go back after the gear skills. A group is placed by the `place` of its first button.
+- `place` only applies to hero buttons. Ally buttons can be grouped but not moved.
+
+### Buttons on things
+
+A button with `pick` = `thing` is not on the bar. It shows in the small menu next to a matching thing when the player clicks it. `on` lists the kinds:
+
+| In `on` | What |
+|---|---|
+| `box` | This mod's containers. The first menu entry is Search. |
+| `mine`, `cover` | The built-in [things on tiles](#things-on-tiles). |
+| Your ground kind names | Another mod's as `"modid:name"`. |
+
+In the function and in fields such as `can` and `ap`, `ctx["thing"]` is what was clicked: `kind`, `x`, `y`, plus `no`, `rounds`, `mine` for things on the ground. Turrets and allies have no such menu; clicking them switches control as before. Allies that act by themselves are not offered these buttons.
+
+```csharp
+// A "clear" button on your own gas
+var row = new Row { { "name", "yourmod:clear" }, { "pick", "thing" }, { "on", "gas" }, { "ap", 1 } };
+action("yourmod", "clear", row, ctx =>
+    ((Func<Row, Row>)ctx["lift"])(new Row { { "thing", ctx["thing"] } }));
+```
+
 ### What a button function can use
 
-`ctx` has `actor`, `hero`, `controlled`, `round`, `room`, `ap`, `stamina`, and `target`, `cell` or `dir` for what was picked. When a person was picked, `cell` is the tile they stand on. `hero` is the hero and `controlled` is the one the player is controlling now; both are a [dictionary of a person](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#dictionary-of-a-person). All [actions](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#actions) of moment functions work except `revive` and `stop`, plus one more:
+`ctx` has `actor`, `hero`, `controlled`, `round`, `room`, `ap`, `stamina`, and `target`, `cell` or `dir` for what was picked. When a person was picked, `cell` is the tile they stand on. Buttons on things get `cell` and `thing`. `hero` is the hero and `controlled` is the one the player is controlling now; both are a [dictionary of a person](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#dictionary-of-a-person). All [actions](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#actions) of moment functions work except `revive` and `stop`, plus one more:
 
 | Action | Input | Returns | What it does |
 |---|---|---|---|
@@ -423,13 +462,15 @@ These three actions need interface version 7. All work in button functions and m
 
 ### strike_line
 
-Fires a straight line starting next to `by`. Everyone standing on it is hit once: it always hits, and armor applies. Walls, closed doors and boxes stop the line.
+Fires a straight line. Everyone standing on it is hit once: it always hits, and armor applies. By default it starts next to `by`, and walls, closed doors and boxes stop it.
 
 | Argument | What to write | If omitted |
 |---|---|---|
-| `by` | Where it is fired from, the hero or an ally only. | Whoever pressed the button; `who` in moment functions. |
+| `by` | Who gets the credit; without `start` it is also fired from them. The hero or an ally only. | Whoever pressed the button; `who` in moment functions. |
 | `dir` | `up`, `down`, `left`, `right`, `up_left`, `up_right`, `down_left`, `down_right`. | On a button with `pick` `dir` or `dir8`, the direction picked; required elsewhere. |
-| `range` | Longest distance in tiles, 1 to 60. | 8. |
+| `range` | Longest distance in tiles, 1 to 60. With `start`, the start tile counts as the first. | 8. |
+| `start` | The tile to fire from, `{ x, y }`. That tile is included and may be a wall. | Starts next to `by`. |
+| `over` | `true`: comes from above, so walls, closed doors and boxes do not stop it; it goes to `range` or the edge of the map. | Stopped as usual. |
 | `damage` | Damage to each person. | 0. |
 | `through` | `true`: shoots through boxes. | Stops at boxes. |
 | `more` | Percent extra damage to each for every additional person on the line. | 0. |
@@ -438,7 +479,9 @@ Fires a straight line starting next to `by`. Everyone standing on it is hit once
 | `sound` | Plays a sound from your mod. | Silent. |
 | `look` | `laser` draws it as a laser. | A thin line. |
 
-Returns `ok`, `hit` (people on the line) and `cells` (tiles covered). If nothing was done, `why` is `over`, `by`, `dir` or `guard`.
+Returns `ok`, `hit` (people on the line) and `cells` (tiles covered). If nothing was done, `why` is `over`, `by`, `dir`, `cell` (`start` is not a tile of the room) or `guard`.
+
+With `start`, `by` is only bookkeeping (who did it, who is spared): the line does not depend on where they stand, they do not turn, and they are hit if they stand on it, so write `spare` to leave them out. To strafe from a tile in the left wall across the room without borrowing anyone's position, write `start` and `over`, with `dir` `right` and `range` 60.
 
 ### strike_blast
 
@@ -476,7 +519,7 @@ Returns `ok`, which only means it was recorded. If not, `why` is `over`, `item` 
 
 ### Ask which tiles are covered
 
-Functions of fields such as `cells` and `can` have two more read-only actions: `line` takes `dir`, `range` and `through`, and `blast` takes `cell` and `radius`. Both return `ok` and `cells`, exactly matching what would really be hit. Button functions and moment functions can use them too.
+Functions of fields such as `cells` and `can` have two more read-only actions: `line` takes `dir`, `range`, `through`, `start` and `over`, and `blast` takes `cell` and `radius`. Both return `ok` and `cells`, exactly matching what would really be hit. Button functions and moment functions can use them too.
 
 ### Example: call support once per trip
 
@@ -545,6 +588,89 @@ public static void Register(Func<string, object> lookup)
     // once per trip: a state on the hero that lasts until the trip ends
     state("yourmod", "support_used", new Row { { "on", "unit" }, { "ends", "trip" } });
     action("yourmod", "support", SupportButton(), Support);
+}
+```
+
+## Things on tiles
+
+Register a kind of thing that stays on tiles (gas, traps, cover) with `register_ground`, then put it down with `lay` from a button or moment function. The Long Night has two you can use as they are: `mine` (enemies who step on it set off a small blast, and it is gone) and `cover` (deployable cover that blocks the way and bullets). Check that `lookup("register_ground")` exists first; older versions do not have it (available from interface version 8).
+
+`register_ground(mod ID, name, columns)`:
+
+| Column | What to write | If left out |
+|---|---|---|
+| `name` | Localization key, the name players see. Required. | The whole entry is rejected. |
+| `form` | `patch` an area on the floor; `item` an object on the floor; `cover` waist high, blocks the way and bullets but not sight. | `patch`. |
+| `picture` | Picture name, for items and cover. Your mod's pictures are searched first, then The Long Night's. | A small square. |
+| `color` | Colour of a patch, written like `#7FBF3F`. | Pale green. |
+| `side` | Who triggers it by walking in or standing there: `any`, `foe`, `ours`, `none`. | `any`. |
+| `once` | Gone after it triggers once. | It stays. |
+| `damage` | HP lost per trigger. | No damage. |
+| `pain` | Pain added per trigger. | No pain. |
+| `radius` | 0 to 2. Blasts this many rings, worked out like `strike_blast`. | Only whoever stepped on it. |
+| `spare` | Who the blast leaves out: `hero`, `ours`. | Everyone is hit. |
+| `leave` | When you leave the room: `gone` it disappears; `stay` it is still there when you return. | `gone`. |
+| `enter` | Function: someone triggered it. | Not called. |
+| `gone` | Function: it is gone; `ctx` has `why`: `time`, `used`, `broken` or `lifted`. | Not called. |
+
+The `ctx` of `enter` and `gone` has `cell`, `thing` (`no`, `kind`, `x`, `y`) and, for whoever stepped on it, `who`. It can use the same actions as a moment function.
+
+Actions in button and moment functions:
+
+| Action | Pass | Returns | What it does |
+|---|---|---|---|
+| `lay` | `kind`, `cell` or `cells`, optionally `rounds`, `damage`, `pain`, `radius`, `spare`, `look`, `leave` | `ok`, `things`, `why` | Puts it down. `rounds` is how many round ends until it goes, 1 to 99; without it, it stays. The later columns change this one only. |
+| `can_lay` | Same as `lay` | `ok`, `cells`, `why` | Only asks whether it fits; changes nothing. |
+| `lift` | `thing` (a number, or a dictionary with `no`) or `cell` | `ok`, `rounds`, `why` | Takes it away. Only things your mod laid. |
+| `ground` | Nothing | `ok`, `things` | What is on the floor now: `kind`, `no`, `x`, `y`, `rounds`, `mine`. |
+
+- When it does not fit, `why` is `cell` (walls, doors, entrances and the like), `blocked` (cover would cut off a path or sit on a patrol route), `limit` (the room is full), `kind` (not registered) or `over` (the fight is over).
+- A tile holds at most one patch and one object. A new patch replaces the old one; a patch replaced or covered this way does not call `gone`.
+- A room holds at most 12 pieces of cover, 20 other objects and 60 tiles of patches.
+- Enemy commander functions also receive `ground`, in the same form as the `ground` action.
+
+### Example: release gas
+
+```csharp
+static Row GasButton()
+{
+    return new Row
+    {
+        { "name", "yourmod:gas" },
+        { "desc", "yourmod:gas_desc" },
+        { "who", "hero" },
+        { "pick", "cell" },
+        { "ap", 1 },
+        // paint the tiles the gas can go on
+        { "cells", new Func<Row, object>(ctx => ((Func<Row, Row>)ctx["can_lay"])(new Row { { "kind", "gas" }, { "cells", Around((Row)ctx["cell"]) } })["cells"]) },
+    };
+}
+
+// the tile and its four neighbours
+static Row[] Around(Row c)
+{
+    int x = (int)c["x"], y = (int)c["y"];
+    return new[] { Tile(x, y), Tile(x - 1, y), Tile(x + 1, y), Tile(x, y - 1), Tile(x, y + 1) };
+}
+
+static Row Tile(int x, int y) { return new Row { { "x", x }, { "y", y } }; }
+
+static void Gas(Row ctx)
+{
+    Row put = ((Func<Row, Row>)ctx["lay"])(new Row { { "kind", "gas" }, { "cells", Around((Row)ctx["cell"]) }, { "rounds", 3 } });
+    // refund if nothing fits
+    if (!(bool)put["ok"]) ((Func<Row, Row>)ctx["refuse"])(new Row());
+}
+
+public static void Register(Func<string, object> lookup)
+{
+    // older versions do not have this function
+    var ground = lookup("register_ground") as Action<string, string, Row>;
+    if (ground == null) return;
+    var action = lookup("register_action") as Action<string, string, Row, Action<Row>>;
+    // hurts anyone who walks in, and again if they end the round there
+    ground("yourmod", "gas", new Row { { "name", "yourmod:gas_name" }, { "form", "patch" }, { "color", "#7FBF3F" }, { "side", "any" }, { "damage", 10 } });
+    action("yourmod", "gas", GasButton(), Gas);
 }
 ```
 

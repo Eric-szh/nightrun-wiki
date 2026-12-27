@@ -57,7 +57,7 @@ A `null` from `Lookup` is not the same as a `null` from the function itself. `gu
 
 ### Check the version first
 
-`api_version` returns an integer. It goes up by one when functions or fields are added. Existing ones are never renamed or removed. It is 7 now.
+`api_version` returns an integer. It goes up by one when functions or fields are added. Existing ones are never renamed or removed. It is 8 now.
 
 ```csharp
 private static bool NightRunReady()
@@ -93,7 +93,7 @@ Returns the interface version.
 Func<int>
 ```
 
-- **Returns**: an integer, 7 now.
+- **Returns**: an integer, 8 now.
 - **Example**: see [Check the version first](#check-the-version-first).
 
 ### in_run
@@ -567,7 +567,7 @@ The Long Night writes the reason to `%USERPROFILE%\AppData\LocalLow\Questing Goo
 
 | Log line | Why | What to do |
 |---|---|---|
-| `[接口] 给别的 mod 的公开接口已挂上（版本 7）` (the public interface for other mods is ready, version 7) | The Long Night is ready. The number is the interface version | Nothing. If the line is missing, The Long Night did not load |
+| `[接口] 给别的 mod 的公开接口已挂上（版本 8）` (the public interface for other mods is ready, version 7) | The Long Night is ready. The number is the interface version | Nothing. If the line is missing, The Long Night did not load |
 | `!! [接口] gun_stats 出错（只记这一次）：…` (gun_stats failed, logged only once) | Reading the item caused an error, and the query treated it as not a gun. Each function logs only its first error | Read the error that follows. Most often the gun lacks a vanilla tag |
 | `[登记枪] read_config 没有这个配置：XX` (no such setting) | The name is misspelled, or this version no longer has the setting | Check upper and lower case, and fall back to your own default |
 | `[登记] yourmod 的 pouch：倒下不丢的函数出错，这件当作不留：…` (the function failed, this item is not kept) | Your `register_keepsake` function threw an exception | Read the error that follows. Most often `parentInventory` was `null` and the code did not check for it |
