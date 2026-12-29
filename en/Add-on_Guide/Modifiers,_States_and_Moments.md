@@ -552,6 +552,7 @@ When a preview shows what would happen from another tile, `distance` and the `x`
 | `pain` | `int` | Pain, 0 to 100 |
 | `down` | `bool` | Whether they are down |
 | `states` | dictionary | Your states on this person: state name to a dictionary of fields. States of other mods are not visible |
+| `armor_dur` | `int[]` | Durability left on each armor piece. Only on the hero and allies wearing armor. Interface version 12 |
 
 - **`guns`**: only on the `hero` in `ctx`. The guns in the player's two hands, each a [dictionary of a gun](#dictionary-of-a-gun) plus `hand`, `loaded` (rounds in the magazine) and `mode` (fire mode). Interface version 9.
 - **`masked`**: `bool`, only on the `hero` in `ctx`. Whether the player is wearing a headscarf that still has durability. Interface version 10.
@@ -673,6 +674,7 @@ register_moment(string source, string name, string moment, Dictionary<string, ob
 - **`before_down`**: The Long Night's own ways to survive, such as Smelling Salts, go first. If one is used, your function is not called. If your function leaves the person with more than 0 health, they stay up and functions of later mods are not called.
 - **After the fight is over**: nothing is called.
 - **Allies**: a moment without `who` is called for the player and enemies only, never for allies.
+- **A fallen ally**: in `downed` it can still use `strike`, `strike_line` and `strike_blast`, see [Act as it goes down](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#act-as-it-goes-down). Interface version 12.
 
 Hitting back: `hurt` only records a state, and damage from the enemies' turn is settled in that enemy's `acted`.
 
@@ -740,6 +742,8 @@ The dictionary a moment function receives. After the function returns it no long
 | `hero` | dictionary | Always, but not in `when` | The player's own character, a [dictionary of a person](#dictionary-of-a-person) |
 | `controlled` | dictionary | Always, but not in `when` | The one the player is controlling now. It is `hero` when nobody was switched to, and during the enemies' turn |
 | `by` | dictionary | Only `downed`, and only when the player's side did it | Who took them down, a [dictionary of a person](#dictionary-of-a-person) |
+| `ap` | `int` | Only `turn_start` with `who` | AP this ally holds after getting this turn's. Interface version 12 |
+| `stunned` | `bool` | Only `turn_start` with `who` | Whether it is stunned this turn. Interface version 12 |
 | `from`, `to` | dictionary with `x`, `y` | `stepped` only | The tile left and the tile entered |
 | `cell` | `int` | `stepped` only | Which tile of this move, counted from 0 |
 | `walk` | `string` | `stepped` only | Kind of movement, same names as `walks` |
@@ -778,7 +782,8 @@ For `target`, write a person's number, or the dictionary from `who` or `look`. W
 | `get_state` | `name`, `target` or `gun` | `has`: `bool`; `vars`: dictionary | Whether a state is on, and its fields. Without the state, `vars` is empty |
 | `set_state` | `name`, `target` or `gun`, `vars` | `ok`: `bool` | Puts a state on. If it is already on, only the fields you give are changed |
 | `drop_state` | `name`, `target` or `gun` | `ok`: `bool` | Takes a state off. False if it was not on |
-| `heal` | `amount` 0 to 9999, `target` | `done`: `int`, the actual amount | Restores health up to the maximum. For the player, the combat log says so |
+| `heal` | `amount` 0 to 9999, `target`, optional `fallen` | `done`: `int`, the actual amount | Restores health, up to the maximum. A line is logged when the player is healed. `fallen` true brings back a fallen ally, see [Bring it back](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#bring-it-back), interface version 12 |
+| `mend_armor` | `amount`, `target`, optional `piece`, `cap` | `done`, `piece` | Restores durability of an ally's armor, see [Mend armor](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#mend-armor). Interface version 12 |
 | `lose_hp` | `amount` 0 to 9999, `target` | `ok`: `bool` | Takes health off, ignoring armor. At 0 the person goes down as usual |
 | `add_pain` | `amount` -9999 to 9999, `target` | `done`: `int`, the actual amount | Adds pain; negative takes it off |
 | `add_ap` | `amount` -99 to 99, `target` | `done`: `int`, the actual amount | Adds AP; negative takes it off, down to 0. Works on the player and allies, returns 0 for enemies |
@@ -828,6 +833,9 @@ For each person, `look` returns:
 | `aiming` | `int` | Number of the person they are aiming at, 0 for nobody |
 | `kind` | `string` | What kind of person: the kind name for an enemy, the full registered name for registered enemies and allies. From API version 10 |
 | `hostile` | `bool` | Whether they have turned hostile; false for your side. From API version 10 |
+| `ap` | `int` | AP in hand. Hero and allies only. Interface version 12 |
+| `stunned` | `bool` | Whether they are stunned. Hero and allies only. Interface version 12 |
+| `armor_dur` | `int[]` | Durability left on each armor piece. Only on the hero and allies wearing armor. Interface version 12 |
 
 ### Dialogs, money and items (trial)
 

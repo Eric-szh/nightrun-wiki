@@ -409,9 +409,14 @@ If `source` or `like` is wrong, the whole enemy is rejected. If any other field 
 | `merc_heavy` | Mercenary, rifle, heavy plate |
 | `cartel_melee` | Cartel, melee |
 | `cartel_gun` | Cartel, gun |
-| `meat_rat` | Meat rat, boss rooms only, cannot be copied |
-| `camp_boss` | Camp boss, boss rooms only, cannot be copied |
+| `meat_rat` | Meat rat, boss rooms only, more than one is fine, cannot be copied |
+| `camp_boss` | Camp boss, boss rooms only, at most one, cannot be copied |
 | `camp_crew` | The camp boss's crew, boss rooms only, cannot be copied |
+| `ledger_boss` | The counting room's boss, boss rooms only; the room must be drawn as nine cells, three by three, cannot be copied |
+| `thief_gun_10mm` | Thief with a 10mm pistol, cannot be copied |
+| `den_thug` | Thug from the thieves' den, lead pipe, cannot be copied |
+| `den_thug_knife` | Thug from the thieves' den, cleaver, cannot be copied |
+| `den_carrier` | Carrier: runs for the back door X with a crate, so the layout needs an X; if he turns up in a room without one (from people or extras) he just stands there, cannot be copied |
 
 These names also work in `legend`, `people` and `deck`.
 

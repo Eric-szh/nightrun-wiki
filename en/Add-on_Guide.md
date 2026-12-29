@@ -20,6 +20,7 @@ Written for The Long Night 0.3.10.1 (interface version 11).
 | Let your own code decide how enemies fight each turn | Registering | [Let your code decide how enemies fight](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#let-your-code-decide-how-enemies-fight) |
 | Add a companion, pet or machine, controlled by the player or acting by itself | Registering | [Allies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md) |
 | Add a rat trait, inherited or grown from food | Registering | [Give rats new traits](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#give-rats-new-traits) |
+| Give an item an upgrade tree, or add upgrades and parts to the turret | Registering | [Upgrade Trees and Turret Parts](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Upgrade_Trees_and_Turret_Parts.md) |
 | Keep some items when the player goes down, for example in a hidden pouch | Registering | [Keep items when the player goes down](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md#keep-items-when-the-player-goes-down) |
 | Read a gun's Night Run numbers, or find out whether the player is on a Night Run | Queries | [Queries and Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md) |
 | Find out why a registration did nothing | | [Log Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Log_Messages.md) |
@@ -2669,6 +2670,7 @@ When a preview shows what would happen from another tile, `distance` and the `x`
 | `pain` | `int` | Pain, 0 to 100 |
 | `down` | `bool` | Whether they are down |
 | `states` | dictionary | Your states on this person: state name to a dictionary of fields. States of other mods are not visible |
+| `armor_dur` | `int[]` | Durability left on each armor piece. Only on the hero and allies wearing armor. Interface version 12 |
 
 - **`guns`**: only on the `hero` in `ctx`. The guns in the player's two hands, each a [dictionary of a gun](#dictionary-of-a-gun) plus `hand`, `loaded` (rounds in the magazine) and `mode` (fire mode). Interface version 9.
 - **`masked`**: `bool`, only on the `hero` in `ctx`. Whether the player is wearing a headscarf that still has durability. Interface version 10.
@@ -2790,6 +2792,7 @@ register_moment(string source, string name, string moment, Dictionary<string, ob
 - **`before_down`**: The Long Night's own ways to survive, such as Smelling Salts, go first. If one is used, your function is not called. If your function leaves the person with more than 0 health, they stay up and functions of later mods are not called.
 - **After the fight is over**: nothing is called.
 - **Allies**: a moment without `who` is called for the player and enemies only, never for allies.
+- **A fallen ally**: in `downed` it can still use `strike`, `strike_line` and `strike_blast`, see [Act as it goes down](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#act-as-it-goes-down). Interface version 12.
 
 Hitting back: `hurt` only records a state, and damage from the enemies' turn is settled in that enemy's `acted`.
 
@@ -2857,6 +2860,8 @@ The dictionary a moment function receives. After the function returns it no long
 | `hero` | dictionary | Always, but not in `when` | The player's own character, a [dictionary of a person](#dictionary-of-a-person) |
 | `controlled` | dictionary | Always, but not in `when` | The one the player is controlling now. It is `hero` when nobody was switched to, and during the enemies' turn |
 | `by` | dictionary | Only `downed`, and only when the player's side did it | Who took them down, a [dictionary of a person](#dictionary-of-a-person) |
+| `ap` | `int` | Only `turn_start` with `who` | AP this ally holds after getting this turn's. Interface version 12 |
+| `stunned` | `bool` | Only `turn_start` with `who` | Whether it is stunned this turn. Interface version 12 |
 | `from`, `to` | dictionary with `x`, `y` | `stepped` only | The tile left and the tile entered |
 | `cell` | `int` | `stepped` only | Which tile of this move, counted from 0 |
 | `walk` | `string` | `stepped` only | Kind of movement, same names as `walks` |
@@ -2895,7 +2900,8 @@ For `target`, write a person's number, or the dictionary from `who` or `look`. W
 | `get_state` | `name`, `target` or `gun` | `has`: `bool`; `vars`: dictionary | Whether a state is on, and its fields. Without the state, `vars` is empty |
 | `set_state` | `name`, `target` or `gun`, `vars` | `ok`: `bool` | Puts a state on. If it is already on, only the fields you give are changed |
 | `drop_state` | `name`, `target` or `gun` | `ok`: `bool` | Takes a state off. False if it was not on |
-| `heal` | `amount` 0 to 9999, `target` | `done`: `int`, the actual amount | Restores health up to the maximum. For the player, the combat log says so |
+| `heal` | `amount` 0 to 9999, `target`, optional `fallen` | `done`: `int`, the actual amount | Restores health, up to the maximum. A line is logged when the player is healed. `fallen` true brings back a fallen ally, see [Bring it back](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#bring-it-back), interface version 12 |
+| `mend_armor` | `amount`, `target`, optional `piece`, `cap` | `done`, `piece` | Restores durability of an ally's armor, see [Mend armor](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#mend-armor). Interface version 12 |
 | `lose_hp` | `amount` 0 to 9999, `target` | `ok`: `bool` | Takes health off, ignoring armor. At 0 the person goes down as usual |
 | `add_pain` | `amount` -9999 to 9999, `target` | `done`: `int`, the actual amount | Adds pain; negative takes it off |
 | `add_ap` | `amount` -99 to 99, `target` | `done`: `int`, the actual amount | Adds AP; negative takes it off, down to 0. Works on the player and allies, returns 0 for enemies |
@@ -2945,6 +2951,9 @@ For each person, `look` returns:
 | `aiming` | `int` | Number of the person they are aiming at, 0 for nobody |
 | `kind` | `string` | What kind of person: the kind name for an enemy, the full registered name for registered enemies and allies. From API version 10 |
 | `hostile` | `bool` | Whether they have turned hostile; false for your side. From API version 10 |
+| `ap` | `int` | AP in hand. Hero and allies only. Interface version 12 |
+| `stunned` | `bool` | Whether they are stunned. Hero and allies only. Interface version 12 |
+| `armor_dur` | `int[]` | Durability left on each armor piece. Only on the hero and allies wearing armor. Interface version 12 |
 
 ### Dialogs, money and items (trial)
 
@@ -3203,7 +3212,7 @@ The whole site is one dictionary that you hand to The Long Night with `register_
 
 A room on the route map is called a station. A station only says what kind of room it is and which group of layouts it uses. The layouts themselves are in `rooms`, sorted into groups. A group can hold several, and one is drawn on departure.
 
-Vigilance, scouting, the schedule, tonight's conditions, challenges and standing all follow The Long Night's own rules. You do not write them. At your site, high vigilance only makes the loot cheaper. It adds no people.
+Vigilance, scouting, the schedule, tonight's conditions, challenges and standing all follow The Long Night's own rules. You do not write them. High vigilance makes the loot cheaper; to add people as well, write `alert_order` on the map.
 
 ## Your first site: the Old Depot
 
@@ -3492,7 +3501,7 @@ private static Row MapWithShortcut()
 
 On the first visit, the way to the core room goes through the clear room and the rest room. After beating it once, the player can go there straight from the side branch.
 
-A map with a shortcut must have a core room, or `shortcut_after` set to `"boss"` and a Gauntlet. Every station must be reachable by normal links alone, so the link from station 0 to the side branch cannot be left out.
+A map with a shortcut must have a core room, or `shortcut_after` set to `"boss"` and a Gauntlet. Every station must be reachable from at least one entry by normal links alone, so the link from station 0 to the side branch cannot be left out.
 
 ### Add a Gauntlet
 
@@ -4035,6 +4044,153 @@ private static void CountRoom(Row ctx) { Do(ctx, "job_step", new Row { { "id", "
 - **The person remembers**: `hello`, `options` and the other functions of a person have `jobs` in their `ctx`: `total` jobs handed in to this person, `last` the id of the latest, `last_end` the word it ended with, `times` how often each was handed in, and `any` whether there is a job to talk about right now (offered tonight, or one of theirs already taken); use it to pick a greeting that does not hint at a job when there is none.
 - **When your mod is off, or the person is not registered**: its jobs are not shown and take no slot. They stay on the list and go on when it is back.
 
+## Ambushes, themed rooms and people who move around
+
+From interface version 13. The Long Night's own five sites are registered with `register_site` too. Every field they use is open to you.
+
+### Get stopped on the way
+
+```csharp
+private static void AddAmbush(Row site)
+{
+    site["ambush"] = new Row
+    {
+        { "fight", new[] { "scavenger", "thief_knife" } },   // The first is a scavenger, the second has a knife, any more use the first name
+        { "question", "scavenger" },         // Someone who questions you
+        { "fight_count", new[] { 2, 3 } },   // Two or three people in a fight
+        { "rooms", new[] { new Row
+            {
+                { "map", new[]
+                    {
+                        "....h.......",
+                        "P..........E",
+                        ".....h...h..",
+                    }
+                },
+                { "fight", new[] { new[] { 7, 0 }, new[] { 9, 1 }, new[] { 7, 2 } } },   // Where they stand in a fight
+                { "talk", new[] { new[] { 4, 1 } } },   // Where the one who questions you stands
+            } }
+        },
+    };
+}
+```
+
+While walking between two rooms, the player may be stopped in a corridor. Whether that happens, and which kind it is, follows The Long Night's own odds. It only happens on ground already covered: between two finished rooms, or between a finished room and the entrance. The last stretch to an unfinished room is always safe.
+
+- **Four kinds**: `sneak`, someone is on patrol and you can slip past; `fight`, straight into a fight; `question`, someone questions you; `pass`, someone walks by. A kind only happens if you write who is in it, and every corridor must mark where they stand.
+- **Questioning**: use people who challenge you first; for your own enemies, set `attitude` to `territorial`. They let you pass for food or drink, and cartel people only for chemicals that are pure enough. With people who attack on sight, the player can only fight or run.
+- **Do not draw people in the corridor**: exactly one `P` and one `E`; where people stand goes in `sneak`, `fight`, `talk` and `pass`.
+- Rats are allowed here.
+
+### Add a themed room
+
+```csharp
+private static void AddColdStore(Row site)
+{
+    // Two kinds of containers: a fridge, and a safe for the vault
+    site["box_kinds"] = new[]
+    {
+        new Row { { "id", "yourmod.fridge" }, { "name", "yourmod:fridge_name" }, { "picture", "fridge" } },   // Textures/Items/fridge.png and fridge_open.png
+        new Row { { "id", "yourmod.safe" }, { "name", "yourmod:safe_name" }, { "picture", "safe" } },
+    };
+    site["themes"] = new[] { new Row
+        {
+            { "id", "yourmod.cold_store" }, { "name", "yourmod:cold_store_name" },
+            { "rules", new[] { "cold" } },           // Standing still hurts
+            { "card", "med" },                       // The card door takes a medical card
+            { "item_box", new Row { { "common_medical", "yourmod.fridge" }, { "blood_bag", "yourmod.fridge" } } },
+            { "loot", new Row
+                {
+                    { "common", new Dictionary<string, int> { { "common_medical", 1 } } },
+                    { "good", new Dictionary<string, int> { { "blood_bag", 1 } } },
+                    { "tier_basis", new[] { 7000, 3000, 0, 0 } },   // Tiers with odds of 0 can be left out
+                }
+            },
+            { "vault", new Row
+                {
+                    { "box", "yourmod.safe" },
+                    { "loot", new Row { { "hot", new Dictionary<string, int> { { "surgery_tool", 1 } } }, { "tier_basis", new[] { 0, 0, 10000, 0 } } } },
+                }
+            },
+        } };
+    ((Row)site["rooms"])["cold"] = new[] { new Row
+        {
+            { "map", new[]
+                {
+                    "C...#..C",
+                    "P...d...",
+                    "..s.#...",
+                }
+            },
+            { "box_kinds", new[] { "yourmod.fridge", "yourmod.safe" } },   // Left to right, top to bottom
+        } };
+}
+
+// The station names its theme
+private static Row ColdStation()
+{
+    return new Row { { "col", 2 }, { "row", 1 }, { "kind", "clear" }, { "danger", 2 }, { "rooms", "cold" }, { "theme", "yourmod.cold_store" } };
+}
+```
+
+- **A theme** sets the loot, containers and rules of a room. A station uses it by naming it in `theme`. Write the name as `"your_mod_id.name"`.
+- **Kinds of containers**: with `box_kinds` on the layout, each container has its own name and picture, and items are sorted by `item_box`. Items you do not list go in the container that already holds the most items.
+- **The vault**: containers of the kind named in `vault` hold the vault's own loot. Close it off with a card door, `d`. Do not put target containers, exits, switches or people inside, and do not let anyone move there, so that players without a card can still finish the room. Using a card alerts everyone in the room and turns them hostile.
+- **A site made only of themed rooms**: set `by_theme` to `true` in `loot`. The four tiers in `loot` are then not needed, and every station with a fight needs a `theme`. Classes of goods for the exits still go in `loot`.
+- With `look` set to a name such as `upper_med`, the card takes that zone's colour. For the floor, walls and furniture to change as well, set the site's `look` to `upper`.
+
+### Same layout, different places each trip
+
+```csharp
+// Add to the layout in HallRooms()
+private static void MovePeople(Row layout)
+{
+    layout["spots"] = new[]
+    {
+        // The person at column 9, row 1 patrols or looks around there, or stands at column 8, row 4
+        new Row { { "who", new[] { 9, 1 } }, { "can", new[] { "patrol", "look" } }, { "also", new[] { new Row { { "at", new[] { 8, 4 } }, { "can", new[] { "look" } } } } } },
+        new Row { { "who", new[] { 6, 5 } } },
+    };
+    // A single set: one stands guard, the other watches them
+    layout["watch_sets"] = new[] { new[]
+        {
+            new Row { { "who", new[] { 6, 5 } }, { "do", "post" } },
+            new Row { { "who", new[] { 9, 1 } }, { "do", "watch" }, { "target", new[] { 6, 5 } }, { "away", "up" } },
+        } };
+}
+```
+
+- **`who`** is always the person's cell on `map`, even when they stand somewhere else.
+- **Anyone who can patrol** needs a route: in `patrols` for the original cell, in `patrol` of the other place for the rest.
+- **People with guns do not move.** They stay in their original cell even with `also`, and never watch or check on others.
+- **`watch_sets`**: one set is drawn each trip, and everyone in it must be in `spots` first. Someone on watch turns away now and then, which is your chance to get past. If the person they watch goes down, they notice.
+
+### Follow The Long Night's numbers
+
+Most fields that take a number also take `"config:Name"`, which reads The Long Night's setting when it is needed. When a player changes a setting or The Long Night is rebalanced, your site changes with it.
+
+```csharp
+private static void FollowTheCamp(Row site)
+{
+    site["normal_fewer"] = "config:NormalFewerScav";     // People fewer on normal difficulty
+    Row loot = (Row)site["loot"];
+    loot["core_hot"] = "config:CoreHotScav";             // Guaranteed hot items in the core room
+    loot["per_box"] = "config:LootPerBoxScav";           // Items per container
+}
+```
+
+- Names are the same as for [read_config](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md#read_config), which are the names in the settings file. An unknown name rejects the whole site.
+- The value is used as it is. `junk_pct` is normally a percentage, but a `config:` setting for it is in hundredths of a percent.
+- Not accepted in: `tier`, `danger`, coordinates, `holes`, `ground_junk`, `jobs`, `prices`, `picture_focus`, `cost` inside `budget`, `specials` on a map, `mid` on a line, the counts in `people` and `extras`, and the weights of items in the four tiers.
+
+### A few more
+
+- **Challenges and tonight's conditions**: the ones found everywhere already work at your site. Name the ones that only some sites have in `challenges` and `tonight`. With `armed`, use `armed_swap` to say who gets a gun.
+- **More people at high vigilance**: write `alert_order` on the map. To add rats as in the rat-infested storage, write `extra_from_holes` as well, and draw a rat hole, `o`, in the layouts of those stations. `fresh_trash`, one of tonight's conditions, also brings rats out of holes, and rooms without a hole get none.
+- **First-clear prize**: `prize` in `boss` always drops the first time the room is beaten.
+- **People placed by budget**: with `budget`, The Long Night draws people from your list by threat and places them on the cells marked in `spots` and `budget_spots`. Your own enemies need a `cost`.
+- **Brutes**: you can write `grunts` already, but The Long Night has not released them, so nobody comes yet.
+
 ## Drawing a route map
 
 - **Columns and rows**: both count from 0, up to 20. Stations, entries and exits cannot share a spot.
@@ -4126,9 +4282,22 @@ row 4   ......#...
 | `H` | Mercenary, rifle, heavy plate |
 | `y` | Cartel, melee |
 | `q` | Cartel, gun |
-| `R` | Meat rat, boss rooms only |
-| `B` | Camp boss, boss rooms only |
+| `R` | Meat rat, boss rooms only, more than one is fine |
+| `B` | Camp boss, boss rooms only, at most one |
 | `b` | The camp boss's crew, boss rooms only |
+| `Q` | The counting room's boss, boss rooms only; the room must be drawn as nine cells, three by three |
+| `G` | Thief with a 10mm pistol |
+| `T` | Thug from the thieves' den, lead pipe |
+| `K` | Thug from the thieves' den, cleaver |
+| `c` | Carrier: runs for the back door X with a crate, so the layout needs an X; if he turns up in a room without one (from people or extras) he just stands there |
+| `d` | Card door, opened with a keycard; which department's is set by card on the theme, security if the room has no theme |
+| `1` | Drug lab machine, heating plate: half cover, runs two turns and rests two, and while it runs, noise made within 4 cells of it carries 3 cells less |
+| `2` | Drug lab machine, evaporator; otherwise the same |
+| `3` | Drug lab machine, finisher; otherwise the same |
+| `Z` | Shutter, raised with a switch; can also be pried or broken; needs an S |
+| `S` | Shutter switch, counts as half cover; switches says which shutters it works |
+| `X` | Back door that only carriers can use; at most one |
+| `F` | Shelf: blocks movement and bullets; can be pushed over in rooms whose theme has shelf_tip; it currently looks like a wall |
 
 What the table does not make clear:
 
@@ -4136,7 +4305,8 @@ What the table does not make clear:
 - **`s`, `y` and `q` challenge the player first** and attack a little later. While they have not noticed the player, they do not stop a clear room from being completed. Hurting a scavenger costs standing with the lower levels, and hurting the cartel costs standing with the black market.
 - **`t`, `k`, `g` and mercenaries attack as soon as they notice the player.** Use them when a room has to be fought through. The clear room in the Old Depot only has `s` and `w`, so a player who comes in unnoticed can leave right away.
 - **`B` and `b` are hostile from the start.**
-- Upper and lower case mean different things for `s` and `S`, `r` and `R`, `b` and `B`, `h` and `H`, `i` and `I`. `S` cannot be used.
+- Upper and lower case mean different things for `s` and `S`, `r` and `R`, `b` and `B`, `h` and `H`, `i` and `I`.
+- **Mechanisms**: a shutter, `Z`, needs a switch, `S`, that can be reached from the entry. Do not put target containers, exits, switches or people behind a card door, `d`.
 - To place your own enemies, or if you run out of characters, give the site a `legend`, see [Enemies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#placing-him-in-a-room).
 
 ## The five moments
@@ -4201,7 +4371,7 @@ After a save loads, The Long Night does a dry run of every site on all three dif
 What is checked:
 
 - Fields: all required ones are there, with the right type and in range.
-- Maps: the rules in [Drawing a route map](#drawing-a-route-map). From every entry, normal links must reach every station and at least one exit.
+- Maps: the rules in [Drawing a route map](#drawing-a-route-map). Normal links alone must reach every station from at least one entry, and at least one exit from every entry. With rubble counted, every entry must reach every station.
 - Layouts: the rules in [Drawing a layout](#drawing-a-layout). Exactly one `P`, at most one `E`.
 - Loot: at least one item in each of the four tiers, with a weight of 1 or more. Items The Long Night has no price for need one in `prices`.
 
@@ -4245,27 +4415,50 @@ To list these fields from code, use `site_fields`. It returns field name → des
 | `loot_text` | Required: The Loot line, a localization key |
 | `story` | Required: The paragraph under the name, a localization key |
 | `tier` | Required: Danger tier, 0 to 3 |
-| `people` | Required: Who reinforcements and extra people are: scavengers, thieves, cartel or mercs; or one enemy (the name of one of The Long Night's enemies, the same names like takes when you register an enemy, or the id of an enemy you registered), or a list of enemies picked at random, repeat one to make it more likely; not rats or boss-room-only enemies |
-| `legend` | Legend: one character in your layouts to an enemy (the name of one of The Long Night's enemies, the same names like takes when you register an enemy, or the id of an enemy you registered), or to something on the ground (mine, cover, or "mod_id:name" from register_ground; there from the start, and still there when you come back), or to a locked box ("mod_id:name" from register_locked_box). Any character works; if it clashes with the character list, yours wins in this site. Leave out to use only the character list |
+| `people` | Required: Who reinforcements and extra people are: scavengers, thieves, cartel, mercs, or rats (as in the rat-infested storage: scavengers still come, the rats need extra_from_holes); or one enemy (the name of one of The Long Night's enemies, listed on the Enemies page, or the id of an enemy you registered), or a list of enemies picked at random, repeat one to make it more likely; not rats or boss-room-only enemies |
+| `legend` | Legend: one character in your layouts to an enemy (the name of one of The Long Night's enemies, listed on the Enemies page, or the id of an enemy you registered), or to something on the ground (mine, cover, or "mod_id:name" from register_ground; there from the start, and still there when you come back), or to a locked box ("mod_id:name" from register_locked_box). Any character works; if it clashes with the character list, yours wins in this site. Leave out to use only the character list |
 | `maps` | Required: One or more route maps |
 | `zones` | Splits the map into zones with their own rules, one dictionary each; the whole map is one zone if left out |
 | `rooms` | Required: Room groups: group name to its layouts |
 | `loot` | Required: Loot |
+| `box_kinds` | Kinds of containers here, one dictionary each, see below; layouts that use them give each container its own name and picture, and items are sorted by the theme's item_box |
+| `themes` | Themed rooms, one dictionary each, see below: their own loot, containers, vault and rules. Set theme on a station to use one |
 | `was` | The id this site used to have (if your mod was renamed): alert level, chosen challenges, clear records, shortcuts and the schedule saved under it carry over (who and what you scouted is rolled again). Once shipped, keep it |
 | `source_name` | Mod name to show, defaults to your mod's own name |
 | `picture` | Card picture as "mod_id:picture", from Textures/Items in your mod; a plain block if left out |
 | `deck` | Which deck it is drawn on: lower (default) or upper |
 | `sweep` | true = sweep (criminals and pests), false = infiltration (default) |
 | `owner` | Which faction owns the goods: lower, upper, security, black_market, revolution; none if left out |
-| `look` | Art set: common (default), den (different cover and containers) or cartel (different floor, walls, cover and containers) |
+| `look` | Art set: common (default), den (different cover and containers), cartel (different floor, walls, cover and containers) or upper (the Upper Levels' floor, walls, doors, light and furniture; each themed room has its own) |
 | `ambience` | Ambience: a vanilla name, or "mod_id:sound" (a file in your mod's Sounds folder); none if left out |
 | `alarm_pct` | Percent of eligible rooms with an alarm, default 0; at most 100 |
 | `ground_junk` | Pieces of junk on the floor, default 0; at most 50 |
 | `jobs` | How many people offer a job (register_job) tonight, 0 to 50, drawn from those present who have one; all of them if left out |
-| `boss` | Boss room settings; if present, some station must have boss = true |
+| `boss` | Boss room settings; without a station that has boss = true they do nothing |
+| `armed_swap` | Who gets a gun on Armed to the Teeth (challenge or tonight's event): scavenger, trader, thief, thief_knife, cartel_melee, one or a list; nobody if left out |
+| `challenges` | Which of the challenges that only some sites have can be picked here: armed, lookout, firepower; none if left out, the other challenges are always there |
+| `tonight` | Which of tonight's events that only some sites have can happen here: armed, lower_blackout, mob_justice, new_guns, gun_buyers, pickpockets, barter, relief, fresh_trash, packed, testing; none if left out, the other events are always possible |
+| `tonight_text` | Tonight's event to its description on the objective board, a localization key; the same names as tonight, and the ones that happen everywhere (crowded, sparse, blackout) |
+| `grunts` | Brutes, extra people in large rooms, a dictionary, see below; none if left out. The Long Night has not released brutes yet, so nobody comes for now |
+| `grudge` | Whether the enemy from the Old Grudge trait comes: none (default), common with an ordinary good gun, cartel with one from the cartel |
+| `normal_fewer` | People fewer in ordinary rooms on normal difficulty, default 0; at most 20 |
+| `challenge_extra_pct` | Extra items per container for each challenge point, in hundredths of an item: 50 is half an item per point, with less for high totals; default 0, at most 100 |
+| `erratic_pct` | Percent of trips with one person whose movements are erratic, picked from people whose can in a layout's spots has erratic; default 0 |
+| `calm_people` | Write true if the people here are not hostile by default: fighting challenges then need the lookout challenge first. It does not change how they behave; default false |
+| `extra_from_holes` | Extra people are rats that come out of the holes, in the order of alert_order on the map; default false |
+| `cartel_free` | The mod setting that lets players raid the cartel without losing reputation covers this site as well, default false |
+| `box_taken` | The line shown when you open the container that someone emptied tonight, a localization key; the general line if left out |
+| `picture_focus` | Which part of the card picture the tooltip shows: [percent from the left, percent from the top], default [50, 50]; whole numbers only |
+| `unlock` | Has to be unlocked on the contacts panel first, a dictionary, see below; always open if left out |
+| `day_one` | Always open on day 1; if several sites have it they take the places in list order, Rat-Infested Storage first; default false |
+| `bring` | Useful things to bring, with a reminder if the player has none of them, a dictionary, see below; no reminder if left out |
+| `house_rule` | One rule of the place, shown before going, a dictionary, see below; none if left out |
+| `trip_items` | Item ids that only exist on the trip, a list: taken away at the end and never brought back. Only your own items ("your_mod_id.name"), and it happens at the end of a trip to any site |
+| `ambush` | Being stopped on the way, a dictionary, see below; never if left out |
+| `budget` | Places people by a threat budget, a dictionary, see below; placed as drawn if left out |
 
 - **`tier`** is the number of skulls on the card. It does not make enemies stronger. At 1 or more, the trip uses up food and water. At 0, it only does after the player has been to the Thieves' Den.
-- **`people`** has four values. `scavengers` are `s`, `thieves` are thieves with a pipe, `t`, and `cartel` are cartel members with melee weapons, `y`. `mercs` are mercenaries armed in the same proportions as the ones in that layout, or with pistols if it has none.
+- **`people`** has five values. `rats` works like Rat-Infested Storage: scavengers still come, and the rats need `extra_from_holes`. `scavengers` are `s`, `thieves` are thieves with a pipe, `t`, and `cartel` are cartel members with melee weapons, `y`. `mercs` are mercenaries armed in the same proportions as the ones in that layout, or with pistols if it has none.
 - **`people`** also takes the name of an enemy, or a list of names, see [Enemies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#placing-him-in-a-room).
 - **`sweep`** only changes whether the card says "Clear-Out" or "Infiltration".
 - **`owner`**: taking goods from a `private` room counts as stealing from this faction and costs standing with it.
@@ -4284,6 +4477,7 @@ To list these fields from code, use `site_fields`. It returns field name → des
 | `color` | Colour of the zone on the route map, written like #529A97: used for lines inside the zone and the title bars of its cards; lines between two zones are grey. Drawn as usual if left out |
 | `tiles` | Floor and wall set for rooms in the zone, given as the start of the picture names: depot looks for depot_floor000 to depot_floor311 (one tile each; the digits are variant 0-3, left/right, top/bottom), depot_wall_top0-3 (144x144) and depot_wall_front0-3 (144x66). Your mod's pictures first, then the ones in The Long Night; the common set fills in anything missing |
 | `loot` | This zone's own loot table for containers, a dictionary; the site's loot if left out. Tier odds, items per container and junk come from the site, and so do exit goods and job rewards |
+| `armed_swap` | Which enemies get guns here on Armed to the Teeth, overriding the site's armed_swap; takes the same names |
 | `spotted` | Whether being spotted, seen or recognized here counts for the trip, default true |
 | `deaths` | Whether deaths here count as deaths on the trip, default true |
 | `crowd` | Whether difficulty, challenges and tonight's events add people or gear here, default true |
@@ -4311,6 +4505,7 @@ To list these fields from code, use `site_fields`. It returns field name → des
 | `links` | Required: Links, one dictionary each |
 | `entries` | Required: Entry positions: a list of [column, row], 1 to 10; column and row at most 20 |
 | `exits` | Required: Exits, one dictionary each |
+| `alert_order` | Each level of vigilance adds one person, to these stations in this order: a list of station numbers, starting over at the end; nobody is added if left out. With extra_from_holes they are rats in the holes, so those layouts need a hole |
 | `specials` | How many of the stations with special are special each trip; default 1 |
 | `entry_exit` | You can also extract through the entry you came in by, default false (the other entries always work as exits) |
 | `shortcut_after` | Which room opens the shortcuts once beaten: core (default) or boss |
@@ -4333,6 +4528,7 @@ To list these fields from code, use `site_fields`. It returns field name → des
 | `never_blocks` | Never blocks the way: after the first visit you can walk on and use the exit in front of it without completing it; it never counts as a completed room. Default false |
 | `events` | Only on stop: this station shows one event registered with register_event instead of calling your arrive function; if there is none, the station is missing on that trip, or stays and completes on arrival if other places need it to be reachable. Default false |
 | `people` | People registered with register_person who stand in this room: group name to how many, 0 to 10; those with always come on top. Drawn from the ones who can come to this site, nobody if there are none. Only on stations with a room, whose layouts need people_at |
+| `theme` | Which themed room it is, an id from themes; an ordinary room if left out |
 | `side` | Side branch, default false |
 | `boss` | Boss room, default false; at most one per map, must be clear, always a side branch |
 
@@ -4356,7 +4552,7 @@ To list these fields from code, use `site_fields`. It returns field name → des
 |---|---|
 | `col` | Required: Column on the map, at most 20 |
 | `row` | Required: Row on the map, at most 20 |
-| `goods` | Required: Which class of goods it gives: a key of loot.classes |
+| `goods` | Which class of goods it gives: a key of loot.classes; nothing extra if left out |
 
 **One layout in `rooms`**
 
@@ -4370,6 +4566,11 @@ To list these fields from code, use `site_fields`. It returns field name → des
 | `people_at` | Where registered people stand: group name to a list of [x, y], filled in order; extra people do not fit. Each must be empty floor, and all of them together must not block the way |
 | `extras` | Who reinforcements and extra people in this room are, overriding the site's people: one enemy or a list of enemies |
 | `send_home` | Put one item in the room that cannot be picked up or opened, an item id; complete the room and it is sent to the store on extraction |
+| `spots` | People stand in different places each trip: one dictionary per person, see below; placed as drawn if left out |
+| `watch_sets` | People who look out for each other: write a few sets, one is drawn each trip; a set is a list of dictionaries, see below. Everyone in it must be in spots first |
+| `switches` | Which switch works which shutters: a list of [switch x, switch y, shutter x, shutter y, …]; a switch not listed works every shutter in the room |
+| `budget_spots` | Cells for people placed by budget, one dictionary each, see below, added to the cells in spots; an empty list uses only those; left out, this layout stays as drawn |
+| `box_kinds` | The kind of each container (C, M), ids from box_kinds, counted left to right, row by row; list all of them or none, and stations using it need a theme |
 
 **`loot`**
 
@@ -4387,8 +4588,13 @@ To list these fields from code, use `site_fields`. It returns field name → des
 | `boss_hot` | Guaranteed hot items in the boss room, default 1; at most 50 |
 | `normal_tier_pct` | Odds of better tiers in ordinary rooms, in percent, default 75; at most 100 |
 | `boss_box_less` | Items fewer per container in the boss room, default 0; at most 50 |
-| `classes` | Required: Classes of goods for the exits: name to dictionary, at least one |
+| `target_room` | Where the guaranteed target container is: core, the core room or the one with vault (default); none for no guarantee |
+| `backpack_pct` | Percent chance of a vanilla backpack in the guaranteed target container, default 0; none once the player has had them |
+| `purity` | Whether drugs in containers get a purity, default false |
+| `rat_meat` | Whether killed rats drop raw meat, default false |
+| `classes` | Classes of goods for the exits: name to dictionary; not needed if no exit has goods |
 | `prices` | Item id to base price; items The Long Night already prices are ignored |
+| `by_theme` | Loot depends on each room's theme: leave out the tiers, junk, odds and counts here and write them in themes, and give every station with a fight a theme; loot that belongs to no room (corridors, pickpockets, exits) uses the first theme. Default false |
 
 - **`junk_pct`** needs `junk`. With `junk_pct` alone, no junk appears.
 - **`core_hot`** items are in the target containers of the core room, and each of those containers gets this many. Without a core room there are none.
@@ -4407,11 +4613,208 @@ What you list in `items` also has to be in the four tiers. On leaving, goods of 
 
 | Field | What to write |
 |---|---|
-| `hp_expert` | Extra boss HP on expert, default 0; only R and B use it |
-| `hp_master` | Extra boss HP on master, default 0; only R and B use it |
-| `extras` | Guaranteed items: item id to count; at most 50 each |
+| `hp_expert` | Extra boss HP on expert, default 0; no effect without a boss |
+| `hp_master` | Extra boss HP on master, default 0; no effect without a boss |
+| `prize` | First-clear prize, an item id: always drops the first time the room is beaten, by chance after that; replaced by a vanilla gun attachment if the player turned custom prizes off |
+| `extras` | Guaranteed items: item id to count, at most 50 each; write a list of dictionaries for chances and ranges, see below |
 | `gun_mods` | One gun attachment from this list always drops |
 | `why` | One more line on the route map card, a localization key |
+
+**One entry when `extras` is a list**
+
+| Field | What to write |
+|---|---|
+| `item` | An item id, or "config:RatMeatId"; together with count or pct |
+| `count` | How many of item: a number, or [least, most]; at most 50 |
+| `either` | Two lists of item ids: pct percent of the time the first, otherwise the second, and one item out of it |
+| `pct` | Percent: the chance of one item, or of the first list in either |
+
+**One person in `spots`**
+
+| Field | What to write |
+|---|---|
+| `who` | Required: Which person: their cell on the map, [x, y] |
+| `can` | What they can do in their original cell, a list, one is drawn each trip: patrol (patrols must have a route starting here), look, wander, erratic (only drawn if the site has erratic_pct); left out, they patrol if they have a route and stand still otherwise |
+| `also` | Other places, one dictionary each; every trip draws one of these or the original cell |
+
+**One place in `also`**
+
+| Field | What to write |
+|---|---|
+| `at` | Required: The cell, [x, y] |
+| `face` | Which way they face: left, right, up or down, default left |
+| `can` | What they can do here, same format as above |
+| `patrol` | The cell the patrol walks to, [x, y]; needed when can has patrol |
+
+**One person in a set of `watch_sets`**
+
+| Field | What to write |
+|---|---|
+| `who` | Required: Which person: their cell on the map, [x, y] |
+| `at` | The cell they stand in for this set, [x, y], default their original cell |
+| `do` | Required: post stands guard, watch keeps an eye on someone, check walks a loop and checks on people |
+| `face` | Which way they face: left, right, up or down, default left |
+| `target` | Needed for watch: who they watch, that person's cell on the map; must be in this set too |
+| `away` | Which way watch looks when turned away, default left |
+| `loop` | Needed for check: corners of the loop, a list of [x, y] joined end to end; neighbours must line up, and their own cell must be on the loop |
+| `checks` | Needed for check: who they check on, a list of cells on the map; they must be in this set too |
+
+**One cell in `budget_spots`**
+
+| Field | What to write |
+|---|---|
+| `at` | Required: The cell, [x, y] |
+| `can` | What they can do here, same format as spots |
+| `gun` | Whether someone with a gun can stand here, default false |
+| `melee` | Whether someone with a melee weapon can stand here, default true |
+| `face` | Which way they face: left, right, up or down, default left |
+| `patrol` | The cell the patrol walks to, [x, y]; needed when can has patrol |
+
+**One kind in `box_kinds`**
+
+| Field | What to write |
+|---|---|
+| `id` | Required: "your_mod_id.name", used by box_kinds on a layout and item_box on a theme; two sites cannot share one |
+| `name` | Required: Its name, a localization key: shown when you point at it or open it |
+| `picture` | Picture name; the one with _open added is used once searched. Looks in your mod first, then in The Long Night. Drawn as an ordinary container if there is none |
+| `standing` | Stays in the room even though no loot is put in it; default false: containers that get no loot are not placed |
+
+**One theme in `themes`**
+
+| Field | What to write |
+|---|---|
+| `id` | Required: "your_mod_id.name", used by theme on a station; two sites cannot share one |
+| `name` | Required: Its name, a localization key: shown when you point at the card on the route map |
+| `look` | Colour of the card and, with look = upper on the site, floor, walls, light and decorations: upper_lobby, upper_med_out, upper_med, upper_sec_out, upper_sec, upper_eng_out, upper_eng, upper_ser_out, upper_ser; as the rest of the site if left out |
+| `loot` | Required: What containers in these rooms hold, a dictionary, see below |
+| `item_box` | Item id to the kind of container it goes in, an id from box_kinds; anything not listed, or whose kind is not in the room, goes in the fullest container |
+| `vault` | A vault, a dictionary, see below; none if left out |
+| `rules` | Special rules here, a list: cold, or shelf_tip (shelves, F, can be pushed over) |
+| `carry` | Which consumables the mercenaries in it carry: lobby, med, sec, eng or ser; none if left out |
+| `card` | Which department's card opens the card door (d) in the layout: sec (default), med, eng or ser; a command card opens any |
+
+**`loot` of a theme**
+
+| Field | What to write |
+|---|---|
+| `common` | Common tier: item id to weight; weights in one tier add up to at most 20000, same for the tiers below |
+| `good` | Good tier |
+| `hot` | Hot tier |
+| `jackpot` | Jackpot tier |
+| `junk` | Junk, default none; zones with their own loot share it |
+| `junk_pct` | Percent chance of junk, taken out of the common tier's odds and never larger than them; default 0. Needs junk as well |
+| `tier_basis` | Odds of the four tiers, four numbers adding up to 10000, default 6000, 3000, 900, 100 |
+| `per_box` | Items per container, per target container, per target container in the core room, default 3, 4, 4; each at most 50 |
+| `core_hot` | Guaranteed hot items in the core room, default 1; at most 50 |
+| `boss_hot` | Guaranteed hot items in the boss room, default 1; at most 50 |
+| `normal_tier_pct` | Odds of better tiers in ordinary rooms, in percent, default 75; at most 100 |
+| `boss_box_less` | Items fewer per container in the boss room, default 0; at most 50 |
+| `room_hot` | Guaranteed hot items in this room, default 0; the room with the guaranteed target container and the boss room use core_hot and boss_hot |
+
+**`vault` of a theme**
+
+| Field | What to write |
+|---|---|
+| `box` | Required: Which kind of container belongs to the vault, an id from box_kinds |
+| `loot` | Required: Loot of the vault, a dictionary, see below |
+
+**`loot` of a vault**
+
+| Field | What to write |
+|---|---|
+| `common` | Common tier: item id to weight; weights in one tier add up to at most 20000, same for the tiers below |
+| `good` | Good tier |
+| `hot` | Hot tier |
+| `jackpot` | Jackpot tier |
+| `junk` | Junk, default none; zones with their own loot share it |
+| `junk_pct` | Percent chance of junk, taken out of the common tier's odds and never larger than them; default 0. Needs junk as well |
+| `tier_basis` | Odds of the four tiers, four numbers adding up to 10000, default 6000, 3000, 900, 100 |
+| `per_box` | Items per container, per target container, per target container in the core room, default 3, 4, 4; each at most 50 |
+
+**`ambush`**
+
+| Field | What to write |
+|---|---|
+| `rooms` | Required: Corridors, one dictionary each; one is drawn when you are stopped |
+| `sneak` | Who is there in a sneak ambush: an enemy name or a list, one name per person, extra people use the first. This kind never happens if left out; write at least one of the four |
+| `fight` | Who is there in a fight, same format |
+| `question` | Who is there when you are questioned, same format; use people who challenge you first, since they take something and let you pass |
+| `pass` | Who is there when someone just passes by, one person only |
+| `fight_count` | How many people in a fight, [least, most], at most 20; The Long Night's numbers if left out. Fewer come if the corridor marks fewer cells |
+| `surprise` | Whether a fight is an ambush (they know you are there from the start), default true |
+| `text` | The line shown when you are stopped, a localization key; a general line for each kind if left out |
+
+**One corridor in `rooms` of `ambush`**
+
+| Field | What to write |
+|---|---|
+| `map` | Required: One string per row, same as a layout; exactly one P and one E, no people in it |
+| `sneak` | Where the people of a sneak ambush walk: a list of [x, y, to x, to y], one each |
+| `fight` | Where the people of a fight stand: a list of [x, y] |
+| `talk` | Where the people who question you stand: a list of [x, y], three or four cells from P so that they see you at once |
+| `pass` | Where the passer-by stands: [x, y] |
+
+**`unlock`**
+
+| Field | What to write |
+|---|---|
+| `upgrade` | Required: Which entry of the contacts panel: a vanilla id, or one your mod added the vanilla way |
+| `text` | Required: The line on the card while it is locked, a localization key |
+
+**`bring`**
+
+| Field | What to write |
+|---|---|
+| `items` | Required: A list of item ids; carrying one of them is enough |
+| `board` | Required: What the objective board lists as not carried, a localization key |
+| `route` | Required: The line on the route map, a localization key |
+
+**`house_rule`**
+
+| Field | What to write |
+|---|---|
+| `title` | Required: Title of the row on the objective board, a localization key |
+| `text` | Required: What the rule is, a localization key; also on the route map until an alarm goes off |
+
+**`grunts`**
+
+| Field | What to write |
+|---|---|
+| `come` | Whether they come, default true |
+| `guns` | Whether some of them carry guns, default false |
+| `hp_melee` | Required: HP of the ones with melee weapons |
+| `hp_gun` | HP of the ones with guns, same as hp_melee if left out |
+
+**`budget`**
+
+| Field | What to write |
+|---|---|
+| `base` | Required: Base number of the site; the budget of a room is the base times how deep the room is times difficulty |
+| `on` | 1 turns it on (default), 0 off |
+| `hiding` | In ordinary rooms gunmen take cover and can be flanked, and the core room keeps a way through for sneaking; default false |
+| `room` | Who can be drawn in ordinary rooms, a dictionary, see below; placed as drawn if left out. Sites with extra_from_holes ignore the cast and only count rats |
+| `boss` | Who can be drawn in the boss room, same format |
+
+**One list in `budget`**
+
+| Field | What to write |
+|---|---|
+| `kinds` | Required: Who can be drawn, one dictionary each |
+| `also_drawn` | Other people in the layout that are replaced as well: an enemy name or a list |
+| `fixed` | The boss who stays where the layout puts them and counts towards the budget: camp_boss; a boss not written here stays as well but is not counted |
+| `gun_body` | Who carries the guns: thief_gun or cartel_gun; taken from the kind with gun if left out |
+| `gun_user` | Whose gun pool the guns come from: other, merc or cartel; follows gun_body if left out |
+| `gun_tiers` | Gun tiers to draw from, [from, to], 0 to 3; default [0, 1] |
+
+**One kind in `kinds`**
+
+| Field | What to write |
+|---|---|
+| `foe` | Required: An enemy name, or the id of an enemy you registered |
+| `weight` | Required: Weight, higher is drawn more often; 0 is never drawn |
+| `gun` | The gun is drawn from gun_tiers; only for thief_gun and cartel_gun; default false |
+| `holds` | What they hold, only for camp_crew: pipe_weapon, crowbar or hatchet |
+| `cost` | How much budget one of them takes; not needed for enemies The Long Night has priced, required for your own; not with gun, where the drawn gun sets it; whole numbers only |
 
 ## Reference: register_site_moment
 
@@ -4510,7 +4913,7 @@ The Long Night draws a bubble over the person by itself: "!" when there is a job
 | `name` | Required: What the job is called, a localization key: the words on the button in the dialog |
 | `lines` | Required: What is said, a dictionary: offer when asking you, busy while unfinished, ready when handing in, each a localization key or a list of them; no ready needed with wants |
 | `line` | Required: The line in the route map's right column, a localization key; {0} is the progress, {1} the goal |
-| `reward` | Required: An Action<Dictionary<string, object>>: called once when handed in, and gives the reward. Can do what other functions can at that point, plus job (same as job_info) and job_end(word, lines): word keeps a note on how it ended for hello to read later; lines are extra lines on the hand-in receipt (items and money are listed by itself) |
+| `reward` | Required: An Action<Dictionary<string, object>>: called once when handed in, and gives the reward. Can do what other functions can at that point, plus job (same as job_info) and job_end(word, lines): word keeps a note on how it ended for hello to read later; lines are extra lines in the hand-in dialog (items and money are listed by itself) |
 | `pay` | The reward shown on the accept and hand-in buttons, a localization key or [key, numbers...]; none if left out |
 | `goal` | How many times it has to be done, 1 to 100, default 1; call the job_step action each time |
 | `wants` | For jobs that want goods: a dictionary with the parameters of open_handover (who, look and lines default to his), or a Func<Dictionary<string, object>, object> returning one. No goal or job_step then; handing the goods over completes it |
@@ -4672,7 +5075,8 @@ Route maps:
 | `maps[0]：#0(1,1) 和 #1(1,1) 压在一起` (these overlap) | Two stations are in the same spot. `#0(1,1)` is station 0 at column 1, row 1 | Move one |
 | `maps[0]：线 … 从 #1(2,1) 身上穿过` (a link passes through a station) | The link crosses another station | Change `path`, or move the station |
 | `maps[0]：线 … 和线 … 叠在同一段上` (two links share a stretch) | Two links run along the same stretch | Give one of them another `path` |
-| `maps[0]：从 E0 走普通的线，走不到 #3(1,0)` (not reachable by normal links) | Only rubble or a shortcut leads there | Add a normal link |
+| `maps[0]：从哪个入口走普通的线，都走不到 #3(1,0)` (not reachable by normal links from any entry) | Only rubble or a shortcut leads there | Add a normal link |
+| `maps[0]：从 E1 连塌方也算上，还是走不到 #3(1,0)` (not reachable from this entry even with rubble) | From this entry only a shortcut leads there, or nothing does | Add a normal link or rubble |
 | `maps[0].exits[0]：要正好一条线，现在是 0 条` (needs exactly one link) | The exit has no link, or several | Keep exactly one |
 | `maps[0]：有检修通道就要有一站 core，打通过它才开（shortcut_after）；写了 never_blocks 的不算` (a shortcut needs a core room) | The map has no core room | Set `core` on a station, or change `shortcut_after` |
 
@@ -4682,13 +5086,13 @@ Layouts and loot:
 |---|---|---|
 | `rooms.yard[0]：第 1 行 10 个字，第 0 行 11 个，要一样长` (rows must be the same length) | One row is short | Fill it up |
 | `rooms.yard[0]：第 0 行有“x”，不认识这个字` (unknown character) | The character is not in the table | See [Characters you can use](#characters-you-can-use) |
-| `rooms.yard[0]：第 0 行有“d”，这个字没开放（…）` (character not available) | The Long Night uses it itself | Use another one |
+| `rooms.yard[0]：第 0 行有“&”，这个字没开放（…）` (character not available) | The Long Night uses it itself | Use another one |
 | `rooms.yard[0]：从入口走不到 箱子 …` (container not reachable) | Walls close it off | Open a way |
 | `rooms.yard[0]："B"（营地头儿，只许放在难关房）` (Gauntlet only) | An ordinary room has `R`, `B` or `b`, or shares its group with the Gauntlet | Give the Gauntlet its own group |
 | `rooms.hall[0].patrols[0]：起点 (9,1) 上没有人` (no one at the start) | The patrol position is off | Count from 0, column first |
 | `[地点登记] yourmod.depot loot.common：没有 wrie 这样东西，划掉` (no such item, dropped) | The item ID is wrong, or the item is not in the game yet. The site is still accepted | Correct the ID |
 | `loot.hot：一样都不剩，每档至少一样` (nothing left in this tier) | Every item in this tier was dropped | Correct the IDs, or add an item |
-| `boss：没有一站写了 boss = true` (no station has boss = true) | The `boss` field is there, but no map has a Gauntlet | Set `boss` on a station, or remove the field |
+| `boss：没有一站写了 boss = true，这一栏先用不上` (no station has boss = true, so the field does nothing) | The `boss` field is there, but no map has a Gauntlet; the site is still accepted | Set `boss` on a station, or remove the field |
 
 Functions:
 
@@ -5122,9 +5526,14 @@ If `source` or `like` is wrong, the whole enemy is rejected. If any other field 
 | `merc_heavy` | Mercenary, rifle, heavy plate |
 | `cartel_melee` | Cartel, melee |
 | `cartel_gun` | Cartel, gun |
-| `meat_rat` | Meat rat, boss rooms only, cannot be copied |
-| `camp_boss` | Camp boss, boss rooms only, cannot be copied |
+| `meat_rat` | Meat rat, boss rooms only, more than one is fine, cannot be copied |
+| `camp_boss` | Camp boss, boss rooms only, at most one, cannot be copied |
 | `camp_crew` | The camp boss's crew, boss rooms only, cannot be copied |
+| `ledger_boss` | The counting room's boss, boss rooms only; the room must be drawn as nine cells, three by three, cannot be copied |
+| `thief_gun_10mm` | Thief with a 10mm pistol, cannot be copied |
+| `den_thug` | Thug from the thieves' den, lead pipe, cannot be copied |
+| `den_thug_knife` | Thug from the thieves' den, cleaver, cannot be copied |
+| `den_carrier` | Carrier: runs for the back door X with a crate, so the layout needs an X; if he turns up in a room without one (from people or extras) he just stands there, cannot be copied |
 
 These names also work in `legend`, `people` and `deck`.
 
@@ -5631,7 +6040,7 @@ A field marked "may be a function" also takes a `Func<Row, object>`. The functio
 |---|---|---|
 | `name` | Name, a localization key. | Required. Without it the whole entry is refused. |
 | `picture` | Picture on the battlefield. May be a function, to switch pictures by its states. | Required. Without it the whole entry is refused. |
-| `desc` | Description, a localization key. | No description. |
+| `desc` | Description, a localization key. May be a function. | No description. |
 | `icon` | Small picture for the bottom bar, also drawn on the battlefield when `picture` is unusable. | `picture` scaled down. |
 | `hp` | Health, 1 to 1000000. May be a function, asked once when it is placed. | 10. |
 | `armor` | Armor worn, one or a list: `light`, `standard`, `special`, `heavy`, `old`, `lining`, or your own `{ prot, eff, dur, max, temp }`: protection, efficiency in percent, durability, full durability, temporary health. Write at least one of `dur` and `max`, above 0, or the field is dropped. May be a function. | No armor. |
@@ -5645,6 +6054,8 @@ A field marked "may be a function" also takes a `Func<Row, object>`. The functio
 | `move` | Tiles per move, 0 means it cannot walk. May be a function. | 0. |
 | `head` | The small line above its head: a localization key, or `[key, numbers...]`. May be a function. | No line. |
 | `tip` | Extra tooltip lines, same as `head`, or a list of those. May be a function. | No extra lines. |
+| `down_head` | The small line over it while it is down, same as `head`. May be a function. Interface version 12. | No line. |
+| `sounds` | Its own sounds: a table with `place` (put down), `back` (taken back), `hurt` (loses health), `down` (goes down) and `move` (one walk); each value is the name of a sound in your mod. Interface version 12. | The usual ones; nothing for place, back and move. |
 | `eats` | The only states that affect it: `pain`, `bleed`, `stun`, `hobble`, `trip`, `hold`, `suppress`, `flash`, `ash`, `powder`, or `"mod_id:state"`. | With neither this nor `eats_not`, none do. |
 | `eats_not` | Every state affects it except these. Cannot be combined with `eats`. | As `eats` says. |
 | `on_hit` | Trial. It works out its own HP loss when hit; see [Working out its own damage](#working-out-its-own-damage). | Normal damage. |
@@ -5799,6 +6210,82 @@ Example: the robot dog loses at most 8 per bullet and pulls out when it would be
         // The guide's on_hit ends here
 ```
 
+## Change its looks and sounds
+
+Interface version 12. The description changes with its health, putting it down and going down use your own sounds, and a small line shows over it while it is down:
+
+```csharp
+private static void LookAndSound(Row dog)
+{
+    // sound files live in Sounds/, written by name
+    dog["sounds"] = new Row { { "place", "hum" }, { "down", "hum" } };
+    dog["desc"] = new Func<Row, object>(at => (int)((Row)at["who"])["hp"] < 10 ? "yourmod:dog_hurt" : "yourmod:dog_desc");
+    dog["down_head"] = "yourmod:dog_broken";              // small line over it while it is down
+}
+```
+
+`hum` is a sound in the sample mod's `Sounds` folder. Put `dog_hurt` and `dog_broken` into your localization tables.
+
+## After it goes down
+
+Interface version 12. An ally with `down` set to `stay` remains where it fell. It can be brought back, and it can act one last time as it goes down.
+
+### Bring it back
+
+With `fallen` set to `true`, `heal` makes a fallen ally stand up once it gains health, with no AP. Enemies and the hero cannot be brought back this way. If someone stands on its tile, `ok` is false and `why` is `cell`. The button needs `fallen` too, or the fallen one cannot be picked.
+
+```csharp
+private static void RegisterRevive(Action<string, string, Row, Action<Row>> action)
+{
+    var row = new Row { { "name", "yourmod:fix_dog" }, { "who", "hero" }, { "pick", "unit" }, { "side", "ally" }, { "range", 1 }, { "fallen", true } };
+    action("yourmod", "fix_dog", row, ctx =>
+    {
+        Row got = ((Func<Row, Row>)ctx["heal"])(new Row { { "target", ctx["target"] }, { "amount", 15 }, { "fallen", true } });
+        if ((int)got["done"] == 0) ((Func<Row, Row>)ctx["refuse"])(new Row());     // nothing healed, refund
+    });
+}
+```
+
+### Act as it goes down
+
+In a `downed` moment where `who` is the fallen ally, `strike`, `strike_line` and `strike_blast` still work for it.
+
+```csharp
+private static void RegisterLastShot(Action<string, string, string, Row, Action<Row>> moment)
+{
+    // the dog explodes as it goes down
+    moment("yourmod", "dog_bang", "downed", new Row { { "who", "dog" } }, ctx =>
+        ((Func<Row, Row>)ctx["strike_blast"])(new Row { { "x", ((Row)ctx["who"])["x"] }, { "y", ((Row)ctx["who"])["y"] }, { "damage", 30 }, { "radius", 1 } }));
+}
+```
+
+The dog now deals 30 damage around itself as it goes down. For how moments are written, see [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#reference-register-moment).
+
+## Mend armor
+
+Interface version 12. `mend_armor` restores durability of the armor an ally wears, in button functions and moment functions.
+
+| Argument | What to write | If omitted |
+|---|---|---|
+| `target` | Which ally. | Whoever pressed the button; `who` in moment functions. |
+| `amount` | Points to restore, 0 to 9999. | 0. |
+| `piece` | Which piece, counted from 0. | The most worn one. |
+| `cap` | Highest durability to restore each piece to: a whole number, or a list (`int[]`) in the order of the pieces. | Full. |
+
+Returns `done` (points restored) and `piece` (which one, -1 if none).
+
+```csharp
+private static void RegisterMend(Action<string, string, Row, Action<Row>> action)
+{
+    var row = new Row { { "name", "yourmod:mend_dog" }, { "who", "hero" }, { "pick", "unit" }, { "side", "ally" }, { "range", 1 } };
+    action("yourmod", "mend_dog", row, ctx =>
+    {
+        Row got = ((Func<Row, Row>)ctx["mend_armor"])(new Row { { "target", ctx["target"] }, { "amount", 20 } });
+        if ((int)got["done"] == 0) ((Func<Row, Row>)ctx["refuse"])(new Row());     // armor is full, or there is none
+    });
+}
+```
+
 ## Buttons
 
 A button appears in the command bar of whoever is being controlled, in the order of registration.
@@ -5881,7 +6368,7 @@ action("yourmod", "terminal", hack, ctx =>
 
 var patch = new Row { { "name", "yourmod:patch" }, { "pick", "thing" }, { "on", "unit" }, { "side", "ally" }, { "fallen", true } };
 action("yourmod", "patch", patch, ctx =>
-    ((Func<Row, Row>)ctx["heal"])(new Row { { "target", ctx["target"] }, { "amount", 20 } }));   // ctx["target"] is the clicked person
+    ((Func<Row, Row>)ctx["heal"])(new Row { { "target", ctx["target"] }, { "amount", 20 }, { "fallen", true } }));   // ctx["target"] is the clicked person
 ```
 
 ```csharp
@@ -5954,6 +6441,15 @@ Hits an enemy once. Hit chance, armor, cover and enemies turning hostile work as
 | `recoil` | Shooting: recoil in percent. | 100. |
 | `suppress`, `through` | Shooting: `true` to suppress, or to shoot through boxes. | Neither. |
 | `noise` | Shooting: loudness, as `noise` of `gun_stats`. | As that gun class. |
+| `say` | A line that floats over the attacker before the attack: a localization key, or `[key, numbers...]`. Interface version 12. | Nothing. |
+
+```csharp
+private static void Shout(Row ctx)
+{
+    var strike = (Func<Row, Row>)ctx["strike"];
+    strike(new Row { { "target", ctx["target"] }, { "damage", 8 }, { "say", "yourmod:dog_say" } });    // a line floats up before the shot
+}
+```
 
 Returns `ok`, `hit` (whether it landed), `lost` (health taken) and `down`. If nothing was done, `ok` is false and `why` is `over` (the fight is over), `by`, `target`, `gun` (wrong gun arguments), `sight`, `reach` or `guard` (the attacker was first put down by an enemy on overwatch). In previews nothing is really hit and the likelier outcome is returned.
 
@@ -6027,6 +6523,7 @@ Fires a straight line. Everyone standing on it is hit once: it always hits, and 
 | `spare` | `hero` spares the hero, `ours` spares the hero and allies. | Both sides are hit. |
 | `sound` | Plays a sound from your mod. | Silent. |
 | `look` | `laser` draws it as a laser. | A thin line. |
+| `say` | A line that floats over `by` before it fires, like `say` of `strike`. Interface version 12. | Nothing. |
 
 Returns `ok`, `hit` (people on the line) and `cells` (tiles covered). If nothing was done, `why` is `over`, `by`, `dir`, `cell` (`start` is not a tile of the room) or `guard`.
 
@@ -6122,7 +6619,7 @@ static Row Module(Row ctx)
 
 ### Ask which tiles are covered
 
-Functions of fields such as `cells` and `can` have two more read-only actions: `line` takes `dir`, `range`, `through`, `start` and `over`, and `blast` takes `cell` and `radius`. Both return `ok` and `cells`, exactly matching what would really be hit. Button functions and moment functions can use them too.
+Functions of fields such as `cells` and `can` have two more read-only actions: `line` takes `dir` (`all` means all eight directions), `range`, `through`, `from`, `start` and `over`, and `blast` takes `cell` and `radius`. Both return `ok` and `cells`, exactly matching what would really be hit. Button functions and moment functions can use them too; in a moment with no person in it, `line` needs `from` or `start`.
 
 ### Example: call support once per trip
 
@@ -6200,26 +6697,28 @@ Register a kind of thing that stays on tiles (gas, traps, cover) with `register_
 
 `register_ground(mod ID, name, columns)`:
 
-| Column | What to write | If left out |
-|---|---|---|
-| `name` | Localization key, the name players see. Required. | The whole entry is rejected. |
-| `form` | `patch` an area on the floor; `item` an object on the floor; `cover` waist high, blocks the way and bullets but not sight; `tall` (trial) taller than a person, blocks sight too. | `patch`. |
-| `picture` | Picture name. Your mod's pictures are searched first, then The Long Night's; `item:item ID` uses the picture of that item. A `patch` can have one too (trial): it is laid on the floor at its own size, 48 pixels to a tile; for patches that join up, add 47 pictures named with `_` and the sum of the neighbours: up 1, up right 2, right 4, down right 8, down 16, down left 32, left 64, up left 128, where a diagonal only counts when both tiles beside it are there. Trial: it can also be a list of names (`new[] { "scrap_a", "scrap_b" }`); one is picked by the tile position, the same one every time, and with four or more no two neighbouring tiles look alike. A list is never joined up. | A small square; a `patch` is only coloured. |
-| `color` | Colour of a patch, written like `#7FBF3F`. Not painted when a `patch` has only a `picture`. | Pale green. |
-| `bleed` | Trial. With `true`, whoever is hurt bleeds. | No bleeding. |
-| `side` | Who triggers it by walking in or standing there: `any`, `foe`, `ours`, `none`. | `any`. |
-| `once` | Gone after it triggers once. | It stays. |
-| `damage` | HP lost per trigger. | No damage. |
-| `pain` | Pain added per trigger. | No pain. |
-| `radius` | 0 to 2. Blasts this many rings, worked out like `strike_blast`. | Only whoever stepped on it. |
-| `spare` | Who the blast leaves out: `hero`, `ours`. | Everyone is hit. |
-| `leave` | When you leave the room: `gone` it disappears; `stay` it is still there when you return. | `gone`. |
-| `avoid` | Trial, `patch` only. With `true`, enemies it would hurt walk around it and step in only when there is no other way. | Enemies ignore it and walk through. |
-| `width` | Trial, `cover` and `tall` only. How many tiles wide it is, 1 or 2, see [cover two tiles wide](#cover-two-tiles-wide). | 1. |
-| `sturdy` | Trial, `cover` only. With `true`, the enemy card that blasts cover away cannot remove it, same as crates. Use it for things that can be searched. | One blast removes it. |
-| `topple` | Trial, `tall` only. It can be pushed or shot over, see [things that topple](#things-that-topple). | It cannot topple. |
-| `enter` | Function: someone triggered it. | Not called. |
-| `gone` | Function: it is gone; `ctx` has `why`: `time`, `used`, `broken`, `lifted` or `toppled`. | Not called. |
+**Fields of a thing on tiles**
+
+| Field | What to write |
+|---|---|
+| `name` | (required) Localization key, the name players see |
+| `form` | patch, an area on the floor (default); item, an object on the floor; cover, waist high, blocks the way and bullets but not sight; tall (trial), taller than a person, blocks sight too |
+| `picture` | Picture name. Your mod's pictures are searched first, then The Long Night's; item:item ID uses the picture of that item. A patch can have one too (trial): it is laid on the floor at its own size, 48 pixels to a tile; for patches that join up, add 47 pictures named with _ and the sum of the neighbours: up 1, up right 2, right 4, down right 8, down 16, down left 32, left 64, up left 128, where a diagonal only counts when both tiles beside it are there. Trial: it can also be a list of names (new[] { "scrap_a", "scrap_b" }); one is picked by the tile position, the same one every time, and with four or more no two neighbouring tiles look alike. A list is never joined up. A small square if left out; a patch is only coloured |
+| `color` | Colour of a patch, written like #7FBF3F, pale green if left out. Not painted when a patch has only a picture |
+| `bleed` | Trial. true: whoever is hurt bleeds |
+| `side` | Who triggers it by walking in or standing there: any (default), foe, ours, none |
+| `once` | true: gone after it triggers once; it stays if left out |
+| `damage` | HP lost per trigger, none if left out |
+| `pain` | Pain added per trigger, none if left out |
+| `radius` | 0 to 2. Blasts this many rings, worked out like strike_blast; only whoever stepped on it if left out |
+| `spare` | Who the blast leaves out: hero, ours; everyone is hit if left out |
+| `leave` | When you leave the room: gone, it disappears (default); stay, it is still there when you return |
+| `avoid` | Trial, patch only. true: enemies it would hurt walk around it and step in only when there is no other way; they ignore it and walk through if left out |
+| `width` | Trial, cover and tall only. How many tiles wide it is, 1 (default) or 2, see "Cover two tiles wide" below |
+| `sturdy` | Trial, cover only. true: the enemy card that blasts cover away cannot remove it, same as crates, use it for things that can be searched; one blast removes it if left out |
+| `topple` | Trial, tall only. It can be pushed or shot over, a dictionary, see "Things that topple" below; it cannot topple if left out |
+| `enter` | Function: called when someone triggers it |
+| `gone` | Function: called when it is gone; why in ctx is time, used, broken, lifted or toppled |
 
 The `ctx` of `enter` and `gone` has `cell`, `thing` (`no`, `kind`, `x`, `y`) and, for whoever stepped on it, `who`. It can use the same actions as a moment function.
 
@@ -6252,17 +6751,19 @@ Trial, needs interface version 10. With `width` set to 2 it takes two tiles side
 
 ### Things that topple
 
-Trial: names may still change. Needs interface version 10. Columns of `topple`:
+Trial: names may still change. Needs interface version 10. The `topple` field is a dictionary.
 
-| Column | Value | If left out |
-|---|---|---|
-| `cells` | Tiles it lands on, 1 to 3. | 2. |
-| `pain` | Pain added to anyone under it, 0 to 100. | 0. |
-| `stun` | Rounds anyone under it is stunned, 0 to 3. | 0. |
-| `ap` | AP to push it, 0 to 9. | 1. |
-| `hit` | Whether bullets and explosions knock it over. | `true`. |
-| `into` | What the tiles it lands on become: `cover`, or a name you registered. One piece per tile. | `cover`. |
-| `into_wide` | What it becomes when it falls sideways onto two free tiles: the name of something you registered with `width` 2. When it falls up or down, or one of the tiles is taken, `into` is used. | Always `into`. |
+**What goes in `topple`**
+
+| Field | What to write |
+|---|---|
+| `cells` | Tiles it lands on, 1 to 3, default 2 |
+| `pain` | Pain added to anyone under it, 0 to 100, default 0 |
+| `stun` | Rounds anyone under it is stunned, 0 to 3, default 0 |
+| `ap` | AP to push it, 0 to 9, default 1 |
+| `hit` | Whether bullets and explosions knock it over, default true |
+| `into` | What the tiles it lands on become: cover (default), or a name you registered. One piece per tile |
+| `into_wide` | What it becomes when it falls sideways onto two free tiles: the name of something you registered with width 2. When it falls up or down, or one of the tiles is taken, into is used; always into if left out |
 
 - Stand above, below, left or right of it, click it and choose "Topple". With `hit`, anyone holding a gun can also choose "Shoot".
 - It falls away from whoever pushes or hits it. With a wall right behind, it cannot fall and stays up even when shot. A wall or anything standing stops it, so it lands on fewer tiles.
@@ -6463,6 +6964,371 @@ Open The Long Night's log and search for your mod ID. See [Log Messages](https:/
 | `[友方]` with `做不了` | The returned step cannot be done now, and this ally's turn ended. | Pick from `moves` and `acts`. |
 | `[友方]` with `没等到回复` | The network reply took too long. | Shorten your request. |
 | `[友方登记]` with `没有` and `这张图` | Wrong picture name, or the picture is not installed. | Check `Textures/Items/`. |
+
+# Upgrade Trees and Turret Parts
+
+This page shows how to register an upgrade tree for an item, and how to add upgrades, board extensions and parts to The Long Night's Portable Turret. Available from interface version 12.
+
+**When to use it**: you want an item to be upgraded step by step in the shop with electronics, or you want to add something to the turret. To only change the numbers of a gun, see [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md).
+
+**What you get**: double-click your drill in the shop and an upgrade window opens with two nodes, Motor and Drill Bit. Click Motor to put electronics in; when there are enough, it goes up a level.
+
+## Your first upgrade tree
+
+This is the example from the sample mod; the whole file is [GuideUpgrade.cs](https://raw.githubusercontent.com/Eric-szh/nightrun/main/sample_mod/GuideUpgrade.cs).
+
+### Step 1: have an item
+
+Any item can carry an upgrade tree. Make one the vanilla way, with `dir.Add("yourmod.drill", Drill)` in `ModHook.OnModItemDirectoryInit`:
+
+```csharp
+public static GameItem Drill()
+{
+    GameItem item = ItemDirectory.CreateEmptyItem("yourmod.drill");
+    item.SetSpriteAndShape("Items/items_misc", "manual1");    // a vanilla picture; use your own
+    item.name = ModHelper.GetLocalized("yourmod", "drill_name");
+    item.SetValue(120);
+    return item;
+}
+```
+
+### Step 2: write the tree and its upgrades
+
+Register the tree first: which item it belongs to and what the window is called. Then register the upgrades one by one.
+
+```csharp
+static void RegisterDrill(Action<string, string, Row> tree, Action<string, string, string, Row> upgrade)
+{
+    tree("yourmod", "drill", new Row { { "item", "yourmod.drill" }, { "title", "yourmod:drill_tree" } });
+    upgrade("yourmod", "drill", "motor", new Row
+    {
+        { "name", "yourmod:motor" },
+        { "desc", new object[] { "yourmod:motor_desc", 20 } },    // {0} in the text is 20
+        { "need", 2 },                                            // 2 common electronics per level
+        { "levels", 2 },
+        { "on_upgrade", new Action<Row>(Upgraded) },
+    });
+    upgrade("yourmod", "drill", "bit", new Row
+    {
+        { "name", "yourmod:bit" },
+        { "desc", "yourmod:bit_desc" },
+        { "material", "rare" },
+        { "col", 1 },                                             // drawn one column to the right
+        { "after", new[] { new Row { { "upgrade", "motor" }, { "level", 1 } } } },   // needs motor level 1
+    });
+}
+
+// called after each level
+static void Upgraded(Row x)
+{
+    var item = (GameItem)x["item"];
+    int level = (int)x["level"];
+    item.ModifyTag("yourmod.motor", t => t.Enable().SetInt(level), true);    // kept on the item for the rest of your mod to read
+    item.SyncModifiedState();
+}
+```
+
+Text of trees and upgrades is written as `"mod ID:localization key"`.
+
+### Step 3: register
+
+```csharp
+public static void Register(Func<string, object> lookup)
+{
+    var tree = lookup("register_upgrade_tree") as Action<string, string, Row>;
+    var upgrade = lookup("register_upgrade") as Action<string, string, string, Row>;
+    var piece = lookup("register_board_piece") as Action<string, string, Row>;
+    var part = lookup("register_turret_part") as Action<string, string, Row>;
+    // The Long Night is missing, or its interface version is below 12
+    if (tree == null || upgrade == null || piece == null || part == null) return;
+    RegisterDrill(tree, upgrade);
+    RegisterTurretUpgrade(upgrade);
+    RegisterBoard(piece);
+    RegisterSmallParts(part);
+    RegisterWeaponPart(part);
+}
+```
+
+`lookup` is `name => ModHelper.Lookup<Delegate>("nightrun", name)`. The turret pieces in there are covered in [Add an upgrade to the turret's tree](#add-an-upgrade-to-the-turret-s-tree) and the sections after it. Put the text into your localization tables, both `zh.csv` and `en.csv`:
+
+```text
+drill_name,"Sample Drill"
+drill_tree,"Drill Modification"
+motor,"Motor"
+motor_desc,"+{0} power per level."
+bit,"Drill Bit"
+bit_desc,"Fit a carbide bit."
+```
+
+### Step 4: try it
+
+```csharp
+// For testing: puts one in your store on every load
+public static void PutDrillInStore()
+{
+    ModHook.OnGameLoadedLate += () =>
+    {
+        GameItem drill = ModHelper.SpawnItem("yourmod.drill");
+        if (drill != null) ModHelper.MoveItemToInventory(drill);
+    };
+}
+```
+
+Call `PutDrillInStore()` once in your mod's `Init`. After loading a save there is one more drill in the store; double-click it to see the two nodes. Without electronics in the store the nodes cannot be clicked. After a level, the item has the tag `yourmod.motor`. Remove the call when you are done.
+
+## Add an upgrade to the turret's tree
+
+Write `nightrun:turret` as the tree name, and `nightrun:name` when you follow one of The Long Night's upgrades:
+
+```csharp
+static void RegisterTurretUpgrade(Action<string, string, string, Row> upgrade)
+{
+    upgrade("yourmod", "nightrun:turret", "paint", new Row
+    {
+        { "name", "yourmod:paint" },
+        { "desc", "yourmod:paint_desc" },
+        { "col", 0 },
+        { "row", 3.5 },                                           // The Long Night's own go down to row 2.5
+        { "need", 2 },
+        { "after", new[] { new Row { { "upgrade", "nightrun:hp" }, { "level", 1 } } } },   // needs Max HP level 1
+        { "on_upgrade", new Action<Row>(Painted) },
+    });
+}
+
+static void Painted(Row x)
+{
+    var turret = (GameItem)x["item"];
+    turret.ModifyTag("yourmod.paint", t => t.Enable().SetInt((int)x["level"]), true);
+    turret.SyncModifiedState();
+}
+```
+
+The Turret Modification window now has a Paint node at the bottom left. It opens once Max HP is at level 1.
+
+The Long Night's turret tree has these upgrades. `col` and `row` are the places they take in the window:
+
+| Name | In the game | Levels | `col`, `row` | Fork name |
+|---|---|---|---|---|
+| `hp` | Max HP | 3 | 0, 0.5 | none |
+| `board` | Larger Part Grid | 2 | 0, 2.5 | none |
+| `shield` | Shield | 1 | 1, 0 | `nightrun:hit` |
+| `mend` | Field Repair | 1 | 1, 1 | `nightrun:hit` |
+| `guard` | Overwatch | 1 | 1, 2 | `nightrun:rest` |
+| `wait` | Standby | 1 | 1, 3 | `nightrun:rest` |
+| `overload` | Overload | 1 | 2, 1 | `nightrun:down` |
+| `reboot` | Reboot | 1 | 2, 2 | `nightrun:down` |
+
+Write one of The Long Night's fork names in `fork` and your upgrade becomes another choice of that fork. While the player has picked yours, The Long Night's two do nothing. Give it the `col` and `row` of either one: yours goes to the bottom of the frame, and whatever was below moves down a row.
+
+## Add a board extension to the turret
+
+The turret's part board starts at 3x3. Each level of Larger Part Grid adds one extension. The player picks a registered shape, and decides which side it goes on and how it is turned.
+
+```csharp
+static void RegisterBoard(Action<string, string, Row> piece)
+{
+    piece("yourmod", "corner", new Row
+    {
+        { "board", "turret" },
+        { "name", "yourmod:corner" },
+        { "cells", new[] { At(0, 0), At(0, 1), At(0, 2), At(1, 2) } },   // an L of 4 cells
+    });
+}
+
+static Row At(int x, int y) { return new Row { { "x", x }, { "y", y } }; }
+```
+
+`cells` is only the shape, written as `{ x, y }` counted from 0. The page where extensions are placed now offers one more, Corner.
+
+If your mod is removed, the parts on those cells go back to the store inventory.
+
+## Register a turret part
+
+A part is an item you make yourself. `register_turret_part` tells The Long Night how many cells it takes and what it does once mounted. After registering, the item can be put into the turret's part board in the shop.
+
+```csharp
+public static GameItem Cap() { return PartItem("yourmod.spare_cap", "spare_cap", 60); }      // 16x16 pixels, 1x1 cells
+public static GameItem Scrap() { return PartItem("yourmod.scrap_plate", "scrap_plate", 40); } // 32x16 pixels, 2x1 cells
+public static GameItem Buzzer() { return PartItem("yourmod.buzzer", "buzzer", 150); }        // 32x16 pixels, 2x1 cells
+
+static GameItem PartItem(string id, string picture, int value)
+{
+    GameItem item = ItemDirectory.CreateEmptyItem(id);
+    item.SetSpriteAndShapeFromMod("yourmod", picture);        // Textures/Items/
+    item.name = ModHelper.GetLocalized("yourmod", picture + "_name");
+    item.shortDescription = ModHelper.GetLocalized("yourmod", picture + "_desc");
+    item.SetValue(value);
+    return item;
+}
+```
+
+The item's shape must match the registered `size`. Add all three with `dir.Add`, as in step 1.
+
+### Add numbers to the turret, or armor
+
+`gives` adds to the turret's numbers and `armor` makes the part block damage; one part may have both:
+
+```csharp
+static void RegisterSmallParts(Action<string, string, Row> part)
+{
+    part("yourmod", "yourmod.spare_cap", new Row
+    {
+        { "size", new Row { { "w", 1 }, { "h", 1 } } },
+        { "gives", new Row { { "most", 1 } } },                   // holds 1 more AP
+        { "lines", new Func<Row, object>(x => new[] { new object[] { "yourmod:spare_cap_line", 1 } }) },
+    });
+    part("yourmod", "yourmod.scrap_plate", new Row
+    {
+        { "size", new Row { { "w", 2 }, { "h", 1 } } },
+        { "armor", new Row { { "prot", 10 }, { "dur", 80 } } },   // protection 10, durability 80
+    });
+}
+```
+
+A turret draws 2 AP per turn and holds at most 4. With the Spare Capacitor it holds 5.
+
+### Weapon parts
+
+A part with a `button` is a weapon part: once mounted, the turret gets a button for it, one per mounted part.
+
+```csharp
+static void RegisterWeaponPart(Action<string, string, Row> part)
+{
+    part("yourmod", "yourmod.buzzer", new Row
+    {
+        { "size", new Row { { "w", 2 }, { "h", 1 } } },
+        { "ap", 2 },
+        // one number, the damage; 5 more per adjacent booster
+        { "data", new Func<Row, object>(x => new[] { 10 + 5 * (int)x["boosts"] }) },
+        { "line", new Func<Row, object>(x => new object[] { "yourmod:buzz_line", ((int[])x["data"])[1] }) },
+        { "button", new Row
+            {
+                { "name", "yourmod:buzz" },
+                { "desc", new Func<Row, object>(at => new object[] { "yourmod:buzz_desc", Damage(at) }) },
+                { "pick", "unit" },
+                { "range", 4 },
+            }
+        },
+        { "act", new Func<Row, object>(Buzz) },
+    });
+}
+
+// data[0] is the AP cost, yours follow
+static int Damage(Row at) { return ((int[])((Row)at["part"])["data"])[1]; }
+
+static object Buzz(Row ctx)
+{
+    var strike = (Func<Row, Row>)ctx["strike"];
+    Row hit = strike(new Row { { "target", ctx["target"] }, { "damage", Damage(ctx) }, { "hit", 80 } });
+    return (bool)hit["ok"];                                   // false refunds the AP
+}
+```
+
+Put the Buzzer into the part board, take the turret out and place it. While controlling the turret there is a Buzz button: 2 AP, one enemy within 4 cells, 10 damage.
+
+## How it works
+
+- Upgrading happens in the shop only. During a Night Run a double-click opens the window to look at, without upgrading.
+- An item without a window of its own opens the upgrade window on double-click, or when electronics are dragged onto it. An item with its own window opens it only by dragging electronics.
+- Levels are stored on the item. They stay when the mod is removed and work again when it is back.
+- Your code receives the level of an upgrade in `on_upgrade`.
+- Only one upgrade of a fork works; the player switches by clicking another one. The Long Night does not call you on a switch, and there is currently no way to read which one is picked.
+- When two upgrades are drawn in the same place, the later one moves down; within a fork it goes to the bottom of that fork.
+- Several weapon parts of one kind each have their own button. Every further use of the same part in a turn costs 1 more AP.
+
+## Reference: register_upgrade_tree
+
+```csharp
+register_upgrade_tree(string source, string name, Dictionary<string, object> row)
+```
+
+Both fields are required.
+
+| Field | What to write |
+|---|---|
+| `item` | Which item, by item ID. |
+| `title` | Name of the upgrade window, a localization key. |
+
+## Reference: register_upgrade
+
+```csharp
+register_upgrade(string source, string tree, string name, Dictionary<string, object> row)
+```
+
+`tree` is the name of your own tree, or `"mod_id:name"` for another mod's.
+
+| Field | What to write | If omitted |
+|---|---|---|
+| `name` | Name, a localization key. | Required. |
+| `desc` | Description: a localization key, or `[key, numbers...]`. | No description. |
+| `material` | `common`, `rare` or `hypertech` electronics. | `common`. |
+| `need` | Electronics per level, 1 to 20. | 1. |
+| `levels` | Number of levels, 1 to 20. | 1. |
+| `after` | What it comes after; all are required. A list of upgrade names, each at its top level; write `{ upgrade, level }` to ask for fewer levels, and a nested list where any one of several is enough. Upgrades of other mods are `"mod_id:name"`. | Open from the start. |
+| `fork` | Fork name. Of the upgrades sharing it only one works. Another mod's fork is `"mod_id:name"`. | Not in a fork. |
+| `fork_name` | Text on the fork's frame, a localization key. One upgrade of the fork is enough. | "Only One Active". |
+| `col` | Column it is drawn in, 0 to 5. | 0. |
+| `row` | Row it is drawn in, 0 to 5, halves allowed. | 0. |
+| `board` | `turret`: this upgrade extends the turret's part board. Only in the tree of `nightrun.turret`. | No extension. |
+| `on_upgrade` | `Action<Row>`, called after each level with `item` (the game item) and `level`. | Nothing is called. |
+
+## Reference: register_board_piece
+
+```csharp
+register_board_piece(string source, string name, Dictionary<string, object> row)
+```
+
+| Field | What to write | If omitted |
+|---|---|---|
+| `board` | Which board; only `turret`. | Required. |
+| `name` | Name, a localization key. | Required. |
+| `cells` | Its shape: a list of 1 to 5 `{ x, y }`, not necessarily connected. | Required. |
+
+The player decides where it goes: it has to share an edge with the original board or another extension, and may reach at most 5 cells out on each side. If you change `cells` later, extensions already placed keep their old shape.
+
+## Reference: register_turret_part
+
+```csharp
+register_turret_part(string source, string item, Dictionary<string, object> row)
+```
+
+`item` is an item ID. Fields written as functions below are `Func<Row, object>`.
+
+| Field | What to write | If omitted |
+|---|---|---|
+| `size` | Cells it takes lying flat: `{ w, h }`, 1 to 3 each. Same as the item's shape. | Required. |
+| `ap` | AP one use of a weapon part costs, 1 to 99. | 1. |
+| `button` | The button of a weapon part, same fields as [Buttons](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#buttons) without `who`, `ap` and `state`. It makes the part a weapon part. Fields written as functions also get `part`. | Not a weapon part. |
+| `act` | What the button does. Gets the `ctx` of a button function plus `part`. Return `false` or call `refuse` to refund. | Required with `button`. |
+| `data` | The numbers of this weapon; return `int[]`. Gets `ap`, `level`, `boosts` (adjacent boosters) and `caliber`. | The AP cost is the only number. |
+| `presses` | Which number of `data` says how many presses count as one use. | Every press counts. |
+| `ahead` | What it could reach from the cell being pointed at while placing the turret. Gets `cell`, `part` and `line`; return a list of `{ x, y, soft }`. | Nothing is drawn. |
+| `line` | Its tooltip line. Gets `data`; return `[key, numbers...]`. | No line. |
+| `boost_line` | Shown in a booster's tooltip: what this part gains next to it. A localization key, or `[key, numbers...]`. | Nothing. |
+| `armor` | An armor part: `{ prot, eff, dur, temp }` for protection, efficiency (percent), full durability and temporary health. It is armor only if `dur` is above 0. | Blocks nothing. |
+| `gives` | Adds to the turret: `{ gain, most, save_pct, move }`, AP drawn per turn, AP held, percent of power saved, cells moved per AP. The highest `move` counts, the others add up. May be a function that gets `level`. | Nothing. |
+| `next` | For each adjacent weapon part: `{ ap, boost }`, AP saved (at least 1 is paid) and how many boosters it counts as. A part with a level also counts diagonally. | Nothing. |
+| `levels` | Highest level reached by dragging common electronics onto it, 1 to 9. | Cannot be upgraded. |
+| `level_dur` | Durability an armor part gains per level. | 0. |
+| `level_line` | Tooltip line for what a level adds. A localization key, or `[key, numbers...]`. | Nothing. |
+| `lines` | Further tooltip lines. Gets `level`; return a list of `[key, numbers...]`. | Nothing. |
+
+`part` is a dictionary: `no` (which part of this kind), `data` (its numbers: the AP cost first, then what the `data` field returned) and `used` (uses this turn).
+
+The `caliber` given to `data` is a function: pass `{ caliber = number }` and get `damage` and `recoil` of one shot of that caliber.
+
+## Troubleshooting
+
+When a registration is refused, the log has a line starting with `[登记]` (registration) that ends with the reason:
+
+| The log says | Why | What to do |
+|---|---|---|
+| `没写接在哪棵树上，不收` (no tree given) | `tree` of `register_upgrade` is empty. | Write the tree name. |
+| `那个位置已经有一格了，往下挪` (place taken, moved down) | Two upgrades have the same `col` and `row`. | Pick another place. |
+| `没有这种盘，只有 turret` (no such board) | `board` says something else. | Write `turret`. |
+| `写了 button 要写 act，整条不收` (button needs act) | A weapon part has no `act`. | Add it. |
+| `data 要交回 int[]，这一件没有按钮` (data must return int[]) | `data` returned another type. | Return `int[]`. |
+| `on_upgrade 出错` (on_upgrade failed) | Your function threw. | Fix it according to the exception that follows. |
 
 # Queries and Messages
 
@@ -6798,7 +7664,7 @@ Func<string, object>
 |---|---|
 | 1st | The name of the setting, case-sensitive, for example `"CostAttack"` |
 
-- **Returns**: an `int`, a `bool` or a `string`, depending on the setting. Check the type before you use it.
+- **Returns**: an `int`, a `bool`, a `string` or an `int[]`, depending on the setting. Check the type before you use it.
 - **Returns `null`** when there is no such setting, and writes a line to the log.
 - Settings come and go with balance changes, so have a default of your own ready.
 
@@ -6830,6 +7696,11 @@ The Long Night can list the fields a registration takes. Print them during devel
 | `ally_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_ally` takes |
 | `action_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_action` takes |
 | `trait_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_trait` takes |
+| `ground_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_ground` takes |
+| `turret_part_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_turret_part` takes |
+| `board_piece_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_board_piece` takes |
+| `upgrade_tree_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_upgrade_tree` takes |
+| `upgrade_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_upgrade` takes |
 | `event_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_event` takes |
 | `person_fields` | `Func<Dictionary<string, string>>` | Nothing | Trial. The fields `register_person` takes |
 | `job_fields` | `Func<Dictionary<string, string>>` | Nothing | Trial. The fields `register_job` takes |
@@ -7184,6 +8055,8 @@ Numbers change with balance. The in-game tooltip is always current. To read the 
 | 9 | 0.3.10 | The `play` action; `target` for enemy commanders; `was` on a site; `trip_get` and `trip_set` in button and moment functions. The `break_attack` action: stops an enemy's attack for this round while they still move, flee and heal. The `fired`, `reloaded` and `hurt` moments; `gun`, which tells one gun from another; `gun` for `on` in `register_state`. `on` of a button also takes `box`, `cell` and `unit`, with the new `at` field. `carried` lists what the hero carries, `use_item` uses up an item or some of its uses. `look` in `register_gun` changes the picture drawn in hand to match this one gun's rounds, mode and states. A new `pierce` field in `register_gun` |
 | 10 | 0.3.10 | Allies: the `next_to` adjacency question; `register_trait` and `trait_fields` register rat traits, `traits_of` and `set_traits` read and write them, see [Give rats new traits](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#give-rats-new-traits); Sites (trial): `zones` with `name`, `color` and `loot`; `name`, `zone`, `vault`, `never_blocks`, the `stop` kind and `events` on stations; `entry_exit` and `shortcut_after` on maps; `send_home` on layouts. The `arrive` and `room_done` moments; the `absent`, `complete`, `route_note`, `no_challenge`, `let_go`, `people`, `notice`, `not_theft` and `send_home` actions, where those that change a room also work in `arrive` with a `room`; `spotted` and `masked` in `ctx`, `entered` in `rooms`. `register_event` and `event_fields` register an event on the route. `register_person` and `person_fields` register a person to talk to, brought in by `people` on a station, `people_at` in a layout and `set_people` in `depart`. `register_job` and `job_fields` register a job; `jobs` on a site and `set_jobs` in `depart` set how many people offer one tonight; the `job_info`, `job_step`, `job_keep` and `job_drop` actions; `jobs` in the `ctx` of a person. `tiles` on zones; `card_text` and `special` on stations; `kind` and `hostile` in `look`. `theft_seen` and `steal` in buttons and moments. `add_rep` also works in `arrive`, `room_done` and battle, added when the trip is settled. See [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md). Trial: `tall` for `form` in `register_ground`, with the new `avoid`, `topple`, `width`, `sturdy` and `bleed` fields, and `picture` on a `patch`; things on tiles in the `legend` of a site; `neutral` for `attitude` of an enemy, with the new `pack`, `guard`, `rout_pct`, `head`, `carries` and `runs_when_alerted` fields and `guard_at` in a layout; `on_hit` of `register_ally`; the `dropped` moment and the `turn_hostile` action; `register_locked_box`, locked boxes in the `legend` of a site and the `locked_box` action. Trial: the `show_dialog`, `cash`, `pay`, `earn`, `take_item`, `give_item` and `draw_loot` actions, plus `carried` in `arrive` and `room_done` of sites, see [Dialogs, money and items](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#dialogs-money-and-items-trial); the `open_trade` and `open_handover` actions (with `worth_pct` and `stolen`), see [Counters](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#counters-trial) |
 | 11 | 0.3.10.1 | A new `stolen_line` field in `open_handover`: what they say when refusing something stolen from this site |
+| 12 | 0.3.10.2 | `ground_fields` lists the fields `register_ground` takes; upgrade trees and turret parts: `register_upgrade_tree`, `register_upgrade`, `register_board_piece`, `register_turret_part`, see [Upgrade Trees and Turret Parts](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Upgrade_Trees_and_Turret_Parts.md); allies: `fallen` of `heal`, action `mend_armor`, acting while going down, `say` of `strike` and `strike_line`, `ap`, `stunned` and `armor_dur` in `look`, `sounds` and `down_head` of `register_ally` |
+| 13 | 0.3.10.2 | Sites: every field used by The Long Night's own five sites is open. Ambushes (`ambush`), themed rooms (`themes`, `box_kinds`), people who change places (`spots`, `watch_sets`), people placed by budget (`budget`), the first-clear `prize`, `challenges` and `tonight` for some sites, `unlock`, `bring`, `house_rule`, `alert_order` and more; numbers can be `"config:Name"`; card doors, shutters, machines, shelves and back doors in layouts; five new kinds of people. See [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#ambushes-themed-rooms-and-people-who-move-around) |
 
 Tags do not depend on the interface version:
 
@@ -7337,6 +8210,7 @@ namespace YourMod
         {
             ModHook.OnModItemDirectoryInit += Register;
             // TestGun.PutInStore();    // 试枪用：读档后往店里放一把 | For testing: puts one in your store after loading
+            // GuideUpgrade.PutDrillInStore();    // 试升级树用 | For trying the upgrade tree
         }
 
         public void OnEnable() { }
@@ -7347,6 +8221,10 @@ namespace YourMod
             if (dir == null) return;
             dir.Add("yourmod.sealed_parcel", Parcel);
             SampleGun.Register(dir);
+            dir.Add("yourmod.drill", GuideUpgrade.Drill);
+            dir.Add("yourmod.spare_cap", GuideUpgrade.Cap);
+            dir.Add("yourmod.scrap_plate", GuideUpgrade.Scrap);
+            dir.Add("yourmod.buzzer", GuideUpgrade.Buzzer);
 
             // 没装长夜，或者版本太旧，Lookup 返回 null | Lookup returns null without The Long Night, or with an old version
             Func<string, object> nightrun = name => ModHelper.Lookup<Delegate>("nightrun", name);
@@ -7360,6 +8238,7 @@ namespace YourMod
             GuideSupport.Register(nightrun);   // 接口版本 7，旧版它自己不登记 | Interface version 7; does nothing on older versions
             GuideSupport.RegisterExtras(nightrun);
             GuideRats.Register(nightrun);   // 接口版本 10，旧版它自己不登记 | Interface version 10; does nothing on older versions
+            GuideUpgrade.Register(nightrun);   // 接口版本 12，旧版它自己不登记 | Interface version 12; does nothing on older versions
         }
 
         /// <summary>那个地点的货里有一件自己的物品 | The site's loot includes one item of our own</summary>
@@ -7858,6 +8737,31 @@ porter_cut_power,"拉电闸"
 porter_cut_power_note,"一间屋子停电"
 porter_scared,"他吓得不敢干了"
 porter_pass,"不用了"
+# 升级树和炮塔零件 | upgrades and turret parts
+drill_name,"样板电钻"
+drill_tree,"电钻改造"
+motor,"电机"
+motor_desc,"每级功率 +{0}。"
+bit,"钻头"
+bit_desc,"换上硬质合金钻头。"
+paint,"喷漆"
+paint_desc,"给炮塔喷一层漆。"
+corner,"拐角"
+spare_cap_name,"备用电容"
+spare_cap_desc,"炮塔零件：最多攒的行动点 +1。"
+spare_cap_line,"最多攒的行动点 +{0}"
+scrap_plate_name,"废铁板"
+scrap_plate_desc,"炮塔零件：装甲。"
+buzzer_name,"电击器"
+buzzer_desc,"炮塔零件：武器。"
+buzz,"电击"
+buzz_desc,"电击 4 格内的一名敌人，伤害 {0}。"
+buzz_line,"电击伤害 {0}"
+dog_hurt,"受了重伤的机器狗"
+dog_broken,"坏了"
+fix_dog,"修好机器狗"
+mend_dog,"修补护甲"
+dog_say,"汪！"
 ```
 
 ## Localization/en.csv
@@ -7974,4 +8878,29 @@ porter_cut_power,"Cut the power"
 porter_cut_power_note,"One room goes dark"
 porter_scared,"He is too scared now"
 porter_pass,"No thanks"
+# upgrades and turret parts
+drill_name,"Sample Drill"
+drill_tree,"Drill Modification"
+motor,"Motor"
+motor_desc,"+{0} power per level."
+bit,"Drill Bit"
+bit_desc,"Fit a carbide bit."
+paint,"Paint"
+paint_desc,"Give the turret a coat of paint."
+corner,"Corner"
+spare_cap_name,"Spare Capacitor"
+spare_cap_desc,"Turret part: holds 1 more AP."
+spare_cap_line,"Holds +{0} AP"
+scrap_plate_name,"Scrap Plate"
+scrap_plate_desc,"Turret part: armor."
+buzzer_name,"Buzzer"
+buzzer_desc,"Turret part: weapon."
+buzz,"Buzz"
+buzz_desc,"Shocks an enemy within 4 cells for {0} damage."
+buzz_line,"Buzz damage {0}"
+dog_hurt,"A badly damaged robot dog"
+dog_broken,"Broken"
+fix_dog,"Repair robot dog"
+mend_dog,"Mend armor"
+dog_say,"Woof!"
 ```

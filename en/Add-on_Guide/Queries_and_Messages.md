@@ -332,7 +332,7 @@ Func<string, object>
 |---|---|
 | 1st | The name of the setting, case-sensitive, for example `"CostAttack"` |
 
-- **Returns**: an `int`, a `bool` or a `string`, depending on the setting. Check the type before you use it.
+- **Returns**: an `int`, a `bool`, a `string` or an `int[]`, depending on the setting. Check the type before you use it.
 - **Returns `null`** when there is no such setting, and writes a line to the log.
 - Settings come and go with balance changes, so have a default of your own ready.
 
@@ -364,6 +364,11 @@ The Long Night can list the fields a registration takes. Print them during devel
 | `ally_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_ally` takes |
 | `action_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_action` takes |
 | `trait_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_trait` takes |
+| `ground_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_ground` takes |
+| `turret_part_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_turret_part` takes |
+| `board_piece_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_board_piece` takes |
+| `upgrade_tree_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_upgrade_tree` takes |
+| `upgrade_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_upgrade` takes |
 | `event_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_event` takes |
 | `person_fields` | `Func<Dictionary<string, string>>` | Nothing | Trial. The fields `register_person` takes |
 | `job_fields` | `Func<Dictionary<string, string>>` | Nothing | Trial. The fields `register_job` takes |

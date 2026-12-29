@@ -24,7 +24,7 @@ The whole site is one dictionary that you hand to The Long Night with `register_
 
 A room on the route map is called a station. A station only says what kind of room it is and which group of layouts it uses. The layouts themselves are in `rooms`, sorted into groups. A group can hold several, and one is drawn on departure.
 
-Vigilance, scouting, the schedule, tonight's conditions, challenges and standing all follow The Long Night's own rules. You do not write them. At your site, high vigilance only makes the loot cheaper. It adds no people.
+Vigilance, scouting, the schedule, tonight's conditions, challenges and standing all follow The Long Night's own rules. You do not write them. High vigilance makes the loot cheaper; to add people as well, write `alert_order` on the map.
 
 ## Your first site: the Old Depot
 
@@ -313,7 +313,7 @@ private static Row MapWithShortcut()
 
 On the first visit, the way to the core room goes through the clear room and the rest room. After beating it once, the player can go there straight from the side branch.
 
-A map with a shortcut must have a core room, or `shortcut_after` set to `"boss"` and a Gauntlet. Every station must be reachable by normal links alone, so the link from station 0 to the side branch cannot be left out.
+A map with a shortcut must have a core room, or `shortcut_after` set to `"boss"` and a Gauntlet. Every station must be reachable from at least one entry by normal links alone, so the link from station 0 to the side branch cannot be left out.
 
 ### Add a Gauntlet
 
@@ -856,6 +856,153 @@ private static void CountRoom(Row ctx) { Do(ctx, "job_step", new Row { { "id", "
 - **The person remembers**: `hello`, `options` and the other functions of a person have `jobs` in their `ctx`: `total` jobs handed in to this person, `last` the id of the latest, `last_end` the word it ended with, `times` how often each was handed in, and `any` whether there is a job to talk about right now (offered tonight, or one of theirs already taken); use it to pick a greeting that does not hint at a job when there is none.
 - **When your mod is off, or the person is not registered**: its jobs are not shown and take no slot. They stay on the list and go on when it is back.
 
+## Ambushes, themed rooms and people who move around
+
+From interface version 13. The Long Night's own five sites are registered with `register_site` too. Every field they use is open to you.
+
+### Get stopped on the way
+
+```csharp
+private static void AddAmbush(Row site)
+{
+    site["ambush"] = new Row
+    {
+        { "fight", new[] { "scavenger", "thief_knife" } },   // The first is a scavenger, the second has a knife, any more use the first name
+        { "question", "scavenger" },         // Someone who questions you
+        { "fight_count", new[] { 2, 3 } },   // Two or three people in a fight
+        { "rooms", new[] { new Row
+            {
+                { "map", new[]
+                    {
+                        "....h.......",
+                        "P..........E",
+                        ".....h...h..",
+                    }
+                },
+                { "fight", new[] { new[] { 7, 0 }, new[] { 9, 1 }, new[] { 7, 2 } } },   // Where they stand in a fight
+                { "talk", new[] { new[] { 4, 1 } } },   // Where the one who questions you stands
+            } }
+        },
+    };
+}
+```
+
+While walking between two rooms, the player may be stopped in a corridor. Whether that happens, and which kind it is, follows The Long Night's own odds. It only happens on ground already covered: between two finished rooms, or between a finished room and the entrance. The last stretch to an unfinished room is always safe.
+
+- **Four kinds**: `sneak`, someone is on patrol and you can slip past; `fight`, straight into a fight; `question`, someone questions you; `pass`, someone walks by. A kind only happens if you write who is in it, and every corridor must mark where they stand.
+- **Questioning**: use people who challenge you first; for your own enemies, set `attitude` to `territorial`. They let you pass for food or drink, and cartel people only for chemicals that are pure enough. With people who attack on sight, the player can only fight or run.
+- **Do not draw people in the corridor**: exactly one `P` and one `E`; where people stand goes in `sneak`, `fight`, `talk` and `pass`.
+- Rats are allowed here.
+
+### Add a themed room
+
+```csharp
+private static void AddColdStore(Row site)
+{
+    // Two kinds of containers: a fridge, and a safe for the vault
+    site["box_kinds"] = new[]
+    {
+        new Row { { "id", "yourmod.fridge" }, { "name", "yourmod:fridge_name" }, { "picture", "fridge" } },   // Textures/Items/fridge.png and fridge_open.png
+        new Row { { "id", "yourmod.safe" }, { "name", "yourmod:safe_name" }, { "picture", "safe" } },
+    };
+    site["themes"] = new[] { new Row
+        {
+            { "id", "yourmod.cold_store" }, { "name", "yourmod:cold_store_name" },
+            { "rules", new[] { "cold" } },           // Standing still hurts
+            { "card", "med" },                       // The card door takes a medical card
+            { "item_box", new Row { { "common_medical", "yourmod.fridge" }, { "blood_bag", "yourmod.fridge" } } },
+            { "loot", new Row
+                {
+                    { "common", new Dictionary<string, int> { { "common_medical", 1 } } },
+                    { "good", new Dictionary<string, int> { { "blood_bag", 1 } } },
+                    { "tier_basis", new[] { 7000, 3000, 0, 0 } },   // Tiers with odds of 0 can be left out
+                }
+            },
+            { "vault", new Row
+                {
+                    { "box", "yourmod.safe" },
+                    { "loot", new Row { { "hot", new Dictionary<string, int> { { "surgery_tool", 1 } } }, { "tier_basis", new[] { 0, 0, 10000, 0 } } } },
+                }
+            },
+        } };
+    ((Row)site["rooms"])["cold"] = new[] { new Row
+        {
+            { "map", new[]
+                {
+                    "C...#..C",
+                    "P...d...",
+                    "..s.#...",
+                }
+            },
+            { "box_kinds", new[] { "yourmod.fridge", "yourmod.safe" } },   // Left to right, top to bottom
+        } };
+}
+
+// The station names its theme
+private static Row ColdStation()
+{
+    return new Row { { "col", 2 }, { "row", 1 }, { "kind", "clear" }, { "danger", 2 }, { "rooms", "cold" }, { "theme", "yourmod.cold_store" } };
+}
+```
+
+- **A theme** sets the loot, containers and rules of a room. A station uses it by naming it in `theme`. Write the name as `"your_mod_id.name"`.
+- **Kinds of containers**: with `box_kinds` on the layout, each container has its own name and picture, and items are sorted by `item_box`. Items you do not list go in the container that already holds the most items.
+- **The vault**: containers of the kind named in `vault` hold the vault's own loot. Close it off with a card door, `d`. Do not put target containers, exits, switches or people inside, and do not let anyone move there, so that players without a card can still finish the room. Using a card alerts everyone in the room and turns them hostile.
+- **A site made only of themed rooms**: set `by_theme` to `true` in `loot`. The four tiers in `loot` are then not needed, and every station with a fight needs a `theme`. Classes of goods for the exits still go in `loot`.
+- With `look` set to a name such as `upper_med`, the card takes that zone's colour. For the floor, walls and furniture to change as well, set the site's `look` to `upper`.
+
+### Same layout, different places each trip
+
+```csharp
+// Add to the layout in HallRooms()
+private static void MovePeople(Row layout)
+{
+    layout["spots"] = new[]
+    {
+        // The person at column 9, row 1 patrols or looks around there, or stands at column 8, row 4
+        new Row { { "who", new[] { 9, 1 } }, { "can", new[] { "patrol", "look" } }, { "also", new[] { new Row { { "at", new[] { 8, 4 } }, { "can", new[] { "look" } } } } } },
+        new Row { { "who", new[] { 6, 5 } } },
+    };
+    // A single set: one stands guard, the other watches them
+    layout["watch_sets"] = new[] { new[]
+        {
+            new Row { { "who", new[] { 6, 5 } }, { "do", "post" } },
+            new Row { { "who", new[] { 9, 1 } }, { "do", "watch" }, { "target", new[] { 6, 5 } }, { "away", "up" } },
+        } };
+}
+```
+
+- **`who`** is always the person's cell on `map`, even when they stand somewhere else.
+- **Anyone who can patrol** needs a route: in `patrols` for the original cell, in `patrol` of the other place for the rest.
+- **People with guns do not move.** They stay in their original cell even with `also`, and never watch or check on others.
+- **`watch_sets`**: one set is drawn each trip, and everyone in it must be in `spots` first. Someone on watch turns away now and then, which is your chance to get past. If the person they watch goes down, they notice.
+
+### Follow The Long Night's numbers
+
+Most fields that take a number also take `"config:Name"`, which reads The Long Night's setting when it is needed. When a player changes a setting or The Long Night is rebalanced, your site changes with it.
+
+```csharp
+private static void FollowTheCamp(Row site)
+{
+    site["normal_fewer"] = "config:NormalFewerScav";     // People fewer on normal difficulty
+    Row loot = (Row)site["loot"];
+    loot["core_hot"] = "config:CoreHotScav";             // Guaranteed hot items in the core room
+    loot["per_box"] = "config:LootPerBoxScav";           // Items per container
+}
+```
+
+- Names are the same as for [read_config](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md#read_config), which are the names in the settings file. An unknown name rejects the whole site.
+- The value is used as it is. `junk_pct` is normally a percentage, but a `config:` setting for it is in hundredths of a percent.
+- Not accepted in: `tier`, `danger`, coordinates, `holes`, `ground_junk`, `jobs`, `prices`, `picture_focus`, `cost` inside `budget`, `specials` on a map, `mid` on a line, the counts in `people` and `extras`, and the weights of items in the four tiers.
+
+### A few more
+
+- **Challenges and tonight's conditions**: the ones found everywhere already work at your site. Name the ones that only some sites have in `challenges` and `tonight`. With `armed`, use `armed_swap` to say who gets a gun.
+- **More people at high vigilance**: write `alert_order` on the map. To add rats as in the rat-infested storage, write `extra_from_holes` as well, and draw a rat hole, `o`, in the layouts of those stations. `fresh_trash`, one of tonight's conditions, also brings rats out of holes, and rooms without a hole get none.
+- **First-clear prize**: `prize` in `boss` always drops the first time the room is beaten.
+- **People placed by budget**: with `budget`, The Long Night draws people from your list by threat and places them on the cells marked in `spots` and `budget_spots`. Your own enemies need a `cost`.
+- **Brutes**: you can write `grunts` already, but The Long Night has not released them, so nobody comes yet.
+
 ## Drawing a route map
 
 - **Columns and rows**: both count from 0, up to 20. Stations, entries and exits cannot share a spot.
@@ -947,9 +1094,22 @@ row 4   ......#...
 | `H` | Mercenary, rifle, heavy plate |
 | `y` | Cartel, melee |
 | `q` | Cartel, gun |
-| `R` | Meat rat, boss rooms only |
-| `B` | Camp boss, boss rooms only |
+| `R` | Meat rat, boss rooms only, more than one is fine |
+| `B` | Camp boss, boss rooms only, at most one |
 | `b` | The camp boss's crew, boss rooms only |
+| `Q` | The counting room's boss, boss rooms only; the room must be drawn as nine cells, three by three |
+| `G` | Thief with a 10mm pistol |
+| `T` | Thug from the thieves' den, lead pipe |
+| `K` | Thug from the thieves' den, cleaver |
+| `c` | Carrier: runs for the back door X with a crate, so the layout needs an X; if he turns up in a room without one (from people or extras) he just stands there |
+| `d` | Card door, opened with a keycard; which department's is set by card on the theme, security if the room has no theme |
+| `1` | Drug lab machine, heating plate: half cover, runs two turns and rests two, and while it runs, noise made within 4 cells of it carries 3 cells less |
+| `2` | Drug lab machine, evaporator; otherwise the same |
+| `3` | Drug lab machine, finisher; otherwise the same |
+| `Z` | Shutter, raised with a switch; can also be pried or broken; needs an S |
+| `S` | Shutter switch, counts as half cover; switches says which shutters it works |
+| `X` | Back door that only carriers can use; at most one |
+| `F` | Shelf: blocks movement and bullets; can be pushed over in rooms whose theme has shelf_tip; it currently looks like a wall |
 
 What the table does not make clear:
 
@@ -957,7 +1117,8 @@ What the table does not make clear:
 - **`s`, `y` and `q` challenge the player first** and attack a little later. While they have not noticed the player, they do not stop a clear room from being completed. Hurting a scavenger costs standing with the lower levels, and hurting the cartel costs standing with the black market.
 - **`t`, `k`, `g` and mercenaries attack as soon as they notice the player.** Use them when a room has to be fought through. The clear room in the Old Depot only has `s` and `w`, so a player who comes in unnoticed can leave right away.
 - **`B` and `b` are hostile from the start.**
-- Upper and lower case mean different things for `s` and `S`, `r` and `R`, `b` and `B`, `h` and `H`, `i` and `I`. `S` cannot be used.
+- Upper and lower case mean different things for `s` and `S`, `r` and `R`, `b` and `B`, `h` and `H`, `i` and `I`.
+- **Mechanisms**: a shutter, `Z`, needs a switch, `S`, that can be reached from the entry. Do not put target containers, exits, switches or people behind a card door, `d`.
 - To place your own enemies, or if you run out of characters, give the site a `legend`, see [Enemies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#placing-him-in-a-room).
 
 ## The five moments
@@ -1022,7 +1183,7 @@ After a save loads, The Long Night does a dry run of every site on all three dif
 What is checked:
 
 - Fields: all required ones are there, with the right type and in range.
-- Maps: the rules in [Drawing a route map](#drawing-a-route-map). From every entry, normal links must reach every station and at least one exit.
+- Maps: the rules in [Drawing a route map](#drawing-a-route-map). Normal links alone must reach every station from at least one entry, and at least one exit from every entry. With rubble counted, every entry must reach every station.
 - Layouts: the rules in [Drawing a layout](#drawing-a-layout). Exactly one `P`, at most one `E`.
 - Loot: at least one item in each of the four tiers, with a weight of 1 or more. Items The Long Night has no price for need one in `prices`.
 
@@ -1066,27 +1227,50 @@ To list these fields from code, use `site_fields`. It returns field name → des
 | `loot_text` | Required: The Loot line, a localization key |
 | `story` | Required: The paragraph under the name, a localization key |
 | `tier` | Required: Danger tier, 0 to 3 |
-| `people` | Required: Who reinforcements and extra people are: scavengers, thieves, cartel or mercs; or one enemy (the name of one of The Long Night's enemies, the same names like takes when you register an enemy, or the id of an enemy you registered), or a list of enemies picked at random, repeat one to make it more likely; not rats or boss-room-only enemies |
-| `legend` | Legend: one character in your layouts to an enemy (the name of one of The Long Night's enemies, the same names like takes when you register an enemy, or the id of an enemy you registered), or to something on the ground (mine, cover, or "mod_id:name" from register_ground; there from the start, and still there when you come back), or to a locked box ("mod_id:name" from register_locked_box). Any character works; if it clashes with the character list, yours wins in this site. Leave out to use only the character list |
+| `people` | Required: Who reinforcements and extra people are: scavengers, thieves, cartel, mercs, or rats (as in the rat-infested storage: scavengers still come, the rats need extra_from_holes); or one enemy (the name of one of The Long Night's enemies, listed on the Enemies page, or the id of an enemy you registered), or a list of enemies picked at random, repeat one to make it more likely; not rats or boss-room-only enemies |
+| `legend` | Legend: one character in your layouts to an enemy (the name of one of The Long Night's enemies, listed on the Enemies page, or the id of an enemy you registered), or to something on the ground (mine, cover, or "mod_id:name" from register_ground; there from the start, and still there when you come back), or to a locked box ("mod_id:name" from register_locked_box). Any character works; if it clashes with the character list, yours wins in this site. Leave out to use only the character list |
 | `maps` | Required: One or more route maps |
 | `zones` | Splits the map into zones with their own rules, one dictionary each; the whole map is one zone if left out |
 | `rooms` | Required: Room groups: group name to its layouts |
 | `loot` | Required: Loot |
+| `box_kinds` | Kinds of containers here, one dictionary each, see below; layouts that use them give each container its own name and picture, and items are sorted by the theme's item_box |
+| `themes` | Themed rooms, one dictionary each, see below: their own loot, containers, vault and rules. Set theme on a station to use one |
 | `was` | The id this site used to have (if your mod was renamed): alert level, chosen challenges, clear records, shortcuts and the schedule saved under it carry over (who and what you scouted is rolled again). Once shipped, keep it |
 | `source_name` | Mod name to show, defaults to your mod's own name |
 | `picture` | Card picture as "mod_id:picture", from Textures/Items in your mod; a plain block if left out |
 | `deck` | Which deck it is drawn on: lower (default) or upper |
 | `sweep` | true = sweep (criminals and pests), false = infiltration (default) |
 | `owner` | Which faction owns the goods: lower, upper, security, black_market, revolution; none if left out |
-| `look` | Art set: common (default), den (different cover and containers) or cartel (different floor, walls, cover and containers) |
+| `look` | Art set: common (default), den (different cover and containers), cartel (different floor, walls, cover and containers) or upper (the Upper Levels' floor, walls, doors, light and furniture; each themed room has its own) |
 | `ambience` | Ambience: a vanilla name, or "mod_id:sound" (a file in your mod's Sounds folder); none if left out |
 | `alarm_pct` | Percent of eligible rooms with an alarm, default 0; at most 100 |
 | `ground_junk` | Pieces of junk on the floor, default 0; at most 50 |
 | `jobs` | How many people offer a job (register_job) tonight, 0 to 50, drawn from those present who have one; all of them if left out |
-| `boss` | Boss room settings; if present, some station must have boss = true |
+| `boss` | Boss room settings; without a station that has boss = true they do nothing |
+| `armed_swap` | Who gets a gun on Armed to the Teeth (challenge or tonight's event): scavenger, trader, thief, thief_knife, cartel_melee, one or a list; nobody if left out |
+| `challenges` | Which of the challenges that only some sites have can be picked here: armed, lookout, firepower; none if left out, the other challenges are always there |
+| `tonight` | Which of tonight's events that only some sites have can happen here: armed, lower_blackout, mob_justice, new_guns, gun_buyers, pickpockets, barter, relief, fresh_trash, packed, testing; none if left out, the other events are always possible |
+| `tonight_text` | Tonight's event to its description on the objective board, a localization key; the same names as tonight, and the ones that happen everywhere (crowded, sparse, blackout) |
+| `grunts` | Brutes, extra people in large rooms, a dictionary, see below; none if left out. The Long Night has not released brutes yet, so nobody comes for now |
+| `grudge` | Whether the enemy from the Old Grudge trait comes: none (default), common with an ordinary good gun, cartel with one from the cartel |
+| `normal_fewer` | People fewer in ordinary rooms on normal difficulty, default 0; at most 20 |
+| `challenge_extra_pct` | Extra items per container for each challenge point, in hundredths of an item: 50 is half an item per point, with less for high totals; default 0, at most 100 |
+| `erratic_pct` | Percent of trips with one person whose movements are erratic, picked from people whose can in a layout's spots has erratic; default 0 |
+| `calm_people` | Write true if the people here are not hostile by default: fighting challenges then need the lookout challenge first. It does not change how they behave; default false |
+| `extra_from_holes` | Extra people are rats that come out of the holes, in the order of alert_order on the map; default false |
+| `cartel_free` | The mod setting that lets players raid the cartel without losing reputation covers this site as well, default false |
+| `box_taken` | The line shown when you open the container that someone emptied tonight, a localization key; the general line if left out |
+| `picture_focus` | Which part of the card picture the tooltip shows: [percent from the left, percent from the top], default [50, 50]; whole numbers only |
+| `unlock` | Has to be unlocked on the contacts panel first, a dictionary, see below; always open if left out |
+| `day_one` | Always open on day 1; if several sites have it they take the places in list order, Rat-Infested Storage first; default false |
+| `bring` | Useful things to bring, with a reminder if the player has none of them, a dictionary, see below; no reminder if left out |
+| `house_rule` | One rule of the place, shown before going, a dictionary, see below; none if left out |
+| `trip_items` | Item ids that only exist on the trip, a list: taken away at the end and never brought back. Only your own items ("your_mod_id.name"), and it happens at the end of a trip to any site |
+| `ambush` | Being stopped on the way, a dictionary, see below; never if left out |
+| `budget` | Places people by a threat budget, a dictionary, see below; placed as drawn if left out |
 
 - **`tier`** is the number of skulls on the card. It does not make enemies stronger. At 1 or more, the trip uses up food and water. At 0, it only does after the player has been to the Thieves' Den.
-- **`people`** has four values. `scavengers` are `s`, `thieves` are thieves with a pipe, `t`, and `cartel` are cartel members with melee weapons, `y`. `mercs` are mercenaries armed in the same proportions as the ones in that layout, or with pistols if it has none.
+- **`people`** has five values. `rats` works like Rat-Infested Storage: scavengers still come, and the rats need `extra_from_holes`. `scavengers` are `s`, `thieves` are thieves with a pipe, `t`, and `cartel` are cartel members with melee weapons, `y`. `mercs` are mercenaries armed in the same proportions as the ones in that layout, or with pistols if it has none.
 - **`people`** also takes the name of an enemy, or a list of names, see [Enemies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#placing-him-in-a-room).
 - **`sweep`** only changes whether the card says "Clear-Out" or "Infiltration".
 - **`owner`**: taking goods from a `private` room counts as stealing from this faction and costs standing with it.
@@ -1105,6 +1289,7 @@ To list these fields from code, use `site_fields`. It returns field name → des
 | `color` | Colour of the zone on the route map, written like #529A97: used for lines inside the zone and the title bars of its cards; lines between two zones are grey. Drawn as usual if left out |
 | `tiles` | Floor and wall set for rooms in the zone, given as the start of the picture names: depot looks for depot_floor000 to depot_floor311 (one tile each; the digits are variant 0-3, left/right, top/bottom), depot_wall_top0-3 (144x144) and depot_wall_front0-3 (144x66). Your mod's pictures first, then the ones in The Long Night; the common set fills in anything missing |
 | `loot` | This zone's own loot table for containers, a dictionary; the site's loot if left out. Tier odds, items per container and junk come from the site, and so do exit goods and job rewards |
+| `armed_swap` | Which enemies get guns here on Armed to the Teeth, overriding the site's armed_swap; takes the same names |
 | `spotted` | Whether being spotted, seen or recognized here counts for the trip, default true |
 | `deaths` | Whether deaths here count as deaths on the trip, default true |
 | `crowd` | Whether difficulty, challenges and tonight's events add people or gear here, default true |
@@ -1132,6 +1317,7 @@ To list these fields from code, use `site_fields`. It returns field name → des
 | `links` | Required: Links, one dictionary each |
 | `entries` | Required: Entry positions: a list of [column, row], 1 to 10; column and row at most 20 |
 | `exits` | Required: Exits, one dictionary each |
+| `alert_order` | Each level of vigilance adds one person, to these stations in this order: a list of station numbers, starting over at the end; nobody is added if left out. With extra_from_holes they are rats in the holes, so those layouts need a hole |
 | `specials` | How many of the stations with special are special each trip; default 1 |
 | `entry_exit` | You can also extract through the entry you came in by, default false (the other entries always work as exits) |
 | `shortcut_after` | Which room opens the shortcuts once beaten: core (default) or boss |
@@ -1154,6 +1340,7 @@ To list these fields from code, use `site_fields`. It returns field name → des
 | `never_blocks` | Never blocks the way: after the first visit you can walk on and use the exit in front of it without completing it; it never counts as a completed room. Default false |
 | `events` | Only on stop: this station shows one event registered with register_event instead of calling your arrive function; if there is none, the station is missing on that trip, or stays and completes on arrival if other places need it to be reachable. Default false |
 | `people` | People registered with register_person who stand in this room: group name to how many, 0 to 10; those with always come on top. Drawn from the ones who can come to this site, nobody if there are none. Only on stations with a room, whose layouts need people_at |
+| `theme` | Which themed room it is, an id from themes; an ordinary room if left out |
 | `side` | Side branch, default false |
 | `boss` | Boss room, default false; at most one per map, must be clear, always a side branch |
 
@@ -1177,7 +1364,7 @@ To list these fields from code, use `site_fields`. It returns field name → des
 |---|---|
 | `col` | Required: Column on the map, at most 20 |
 | `row` | Required: Row on the map, at most 20 |
-| `goods` | Required: Which class of goods it gives: a key of loot.classes |
+| `goods` | Which class of goods it gives: a key of loot.classes; nothing extra if left out |
 
 **One layout in `rooms`**
 
@@ -1191,6 +1378,11 @@ To list these fields from code, use `site_fields`. It returns field name → des
 | `people_at` | Where registered people stand: group name to a list of [x, y], filled in order; extra people do not fit. Each must be empty floor, and all of them together must not block the way |
 | `extras` | Who reinforcements and extra people in this room are, overriding the site's people: one enemy or a list of enemies |
 | `send_home` | Put one item in the room that cannot be picked up or opened, an item id; complete the room and it is sent to the store on extraction |
+| `spots` | People stand in different places each trip: one dictionary per person, see below; placed as drawn if left out |
+| `watch_sets` | People who look out for each other: write a few sets, one is drawn each trip; a set is a list of dictionaries, see below. Everyone in it must be in spots first |
+| `switches` | Which switch works which shutters: a list of [switch x, switch y, shutter x, shutter y, …]; a switch not listed works every shutter in the room |
+| `budget_spots` | Cells for people placed by budget, one dictionary each, see below, added to the cells in spots; an empty list uses only those; left out, this layout stays as drawn |
+| `box_kinds` | The kind of each container (C, M), ids from box_kinds, counted left to right, row by row; list all of them or none, and stations using it need a theme |
 
 **`loot`**
 
@@ -1208,8 +1400,13 @@ To list these fields from code, use `site_fields`. It returns field name → des
 | `boss_hot` | Guaranteed hot items in the boss room, default 1; at most 50 |
 | `normal_tier_pct` | Odds of better tiers in ordinary rooms, in percent, default 75; at most 100 |
 | `boss_box_less` | Items fewer per container in the boss room, default 0; at most 50 |
-| `classes` | Required: Classes of goods for the exits: name to dictionary, at least one |
+| `target_room` | Where the guaranteed target container is: core, the core room or the one with vault (default); none for no guarantee |
+| `backpack_pct` | Percent chance of a vanilla backpack in the guaranteed target container, default 0; none once the player has had them |
+| `purity` | Whether drugs in containers get a purity, default false |
+| `rat_meat` | Whether killed rats drop raw meat, default false |
+| `classes` | Classes of goods for the exits: name to dictionary; not needed if no exit has goods |
 | `prices` | Item id to base price; items The Long Night already prices are ignored |
+| `by_theme` | Loot depends on each room's theme: leave out the tiers, junk, odds and counts here and write them in themes, and give every station with a fight a theme; loot that belongs to no room (corridors, pickpockets, exits) uses the first theme. Default false |
 
 - **`junk_pct`** needs `junk`. With `junk_pct` alone, no junk appears.
 - **`core_hot`** items are in the target containers of the core room, and each of those containers gets this many. Without a core room there are none.
@@ -1228,11 +1425,208 @@ What you list in `items` also has to be in the four tiers. On leaving, goods of 
 
 | Field | What to write |
 |---|---|
-| `hp_expert` | Extra boss HP on expert, default 0; only R and B use it |
-| `hp_master` | Extra boss HP on master, default 0; only R and B use it |
-| `extras` | Guaranteed items: item id to count; at most 50 each |
+| `hp_expert` | Extra boss HP on expert, default 0; no effect without a boss |
+| `hp_master` | Extra boss HP on master, default 0; no effect without a boss |
+| `prize` | First-clear prize, an item id: always drops the first time the room is beaten, by chance after that; replaced by a vanilla gun attachment if the player turned custom prizes off |
+| `extras` | Guaranteed items: item id to count, at most 50 each; write a list of dictionaries for chances and ranges, see below |
 | `gun_mods` | One gun attachment from this list always drops |
 | `why` | One more line on the route map card, a localization key |
+
+**One entry when `extras` is a list**
+
+| Field | What to write |
+|---|---|
+| `item` | An item id, or "config:RatMeatId"; together with count or pct |
+| `count` | How many of item: a number, or [least, most]; at most 50 |
+| `either` | Two lists of item ids: pct percent of the time the first, otherwise the second, and one item out of it |
+| `pct` | Percent: the chance of one item, or of the first list in either |
+
+**One person in `spots`**
+
+| Field | What to write |
+|---|---|
+| `who` | Required: Which person: their cell on the map, [x, y] |
+| `can` | What they can do in their original cell, a list, one is drawn each trip: patrol (patrols must have a route starting here), look, wander, erratic (only drawn if the site has erratic_pct); left out, they patrol if they have a route and stand still otherwise |
+| `also` | Other places, one dictionary each; every trip draws one of these or the original cell |
+
+**One place in `also`**
+
+| Field | What to write |
+|---|---|
+| `at` | Required: The cell, [x, y] |
+| `face` | Which way they face: left, right, up or down, default left |
+| `can` | What they can do here, same format as above |
+| `patrol` | The cell the patrol walks to, [x, y]; needed when can has patrol |
+
+**One person in a set of `watch_sets`**
+
+| Field | What to write |
+|---|---|
+| `who` | Required: Which person: their cell on the map, [x, y] |
+| `at` | The cell they stand in for this set, [x, y], default their original cell |
+| `do` | Required: post stands guard, watch keeps an eye on someone, check walks a loop and checks on people |
+| `face` | Which way they face: left, right, up or down, default left |
+| `target` | Needed for watch: who they watch, that person's cell on the map; must be in this set too |
+| `away` | Which way watch looks when turned away, default left |
+| `loop` | Needed for check: corners of the loop, a list of [x, y] joined end to end; neighbours must line up, and their own cell must be on the loop |
+| `checks` | Needed for check: who they check on, a list of cells on the map; they must be in this set too |
+
+**One cell in `budget_spots`**
+
+| Field | What to write |
+|---|---|
+| `at` | Required: The cell, [x, y] |
+| `can` | What they can do here, same format as spots |
+| `gun` | Whether someone with a gun can stand here, default false |
+| `melee` | Whether someone with a melee weapon can stand here, default true |
+| `face` | Which way they face: left, right, up or down, default left |
+| `patrol` | The cell the patrol walks to, [x, y]; needed when can has patrol |
+
+**One kind in `box_kinds`**
+
+| Field | What to write |
+|---|---|
+| `id` | Required: "your_mod_id.name", used by box_kinds on a layout and item_box on a theme; two sites cannot share one |
+| `name` | Required: Its name, a localization key: shown when you point at it or open it |
+| `picture` | Picture name; the one with _open added is used once searched. Looks in your mod first, then in The Long Night. Drawn as an ordinary container if there is none |
+| `standing` | Stays in the room even though no loot is put in it; default false: containers that get no loot are not placed |
+
+**One theme in `themes`**
+
+| Field | What to write |
+|---|---|
+| `id` | Required: "your_mod_id.name", used by theme on a station; two sites cannot share one |
+| `name` | Required: Its name, a localization key: shown when you point at the card on the route map |
+| `look` | Colour of the card and, with look = upper on the site, floor, walls, light and decorations: upper_lobby, upper_med_out, upper_med, upper_sec_out, upper_sec, upper_eng_out, upper_eng, upper_ser_out, upper_ser; as the rest of the site if left out |
+| `loot` | Required: What containers in these rooms hold, a dictionary, see below |
+| `item_box` | Item id to the kind of container it goes in, an id from box_kinds; anything not listed, or whose kind is not in the room, goes in the fullest container |
+| `vault` | A vault, a dictionary, see below; none if left out |
+| `rules` | Special rules here, a list: cold, or shelf_tip (shelves, F, can be pushed over) |
+| `carry` | Which consumables the mercenaries in it carry: lobby, med, sec, eng or ser; none if left out |
+| `card` | Which department's card opens the card door (d) in the layout: sec (default), med, eng or ser; a command card opens any |
+
+**`loot` of a theme**
+
+| Field | What to write |
+|---|---|
+| `common` | Common tier: item id to weight; weights in one tier add up to at most 20000, same for the tiers below |
+| `good` | Good tier |
+| `hot` | Hot tier |
+| `jackpot` | Jackpot tier |
+| `junk` | Junk, default none; zones with their own loot share it |
+| `junk_pct` | Percent chance of junk, taken out of the common tier's odds and never larger than them; default 0. Needs junk as well |
+| `tier_basis` | Odds of the four tiers, four numbers adding up to 10000, default 6000, 3000, 900, 100 |
+| `per_box` | Items per container, per target container, per target container in the core room, default 3, 4, 4; each at most 50 |
+| `core_hot` | Guaranteed hot items in the core room, default 1; at most 50 |
+| `boss_hot` | Guaranteed hot items in the boss room, default 1; at most 50 |
+| `normal_tier_pct` | Odds of better tiers in ordinary rooms, in percent, default 75; at most 100 |
+| `boss_box_less` | Items fewer per container in the boss room, default 0; at most 50 |
+| `room_hot` | Guaranteed hot items in this room, default 0; the room with the guaranteed target container and the boss room use core_hot and boss_hot |
+
+**`vault` of a theme**
+
+| Field | What to write |
+|---|---|
+| `box` | Required: Which kind of container belongs to the vault, an id from box_kinds |
+| `loot` | Required: Loot of the vault, a dictionary, see below |
+
+**`loot` of a vault**
+
+| Field | What to write |
+|---|---|
+| `common` | Common tier: item id to weight; weights in one tier add up to at most 20000, same for the tiers below |
+| `good` | Good tier |
+| `hot` | Hot tier |
+| `jackpot` | Jackpot tier |
+| `junk` | Junk, default none; zones with their own loot share it |
+| `junk_pct` | Percent chance of junk, taken out of the common tier's odds and never larger than them; default 0. Needs junk as well |
+| `tier_basis` | Odds of the four tiers, four numbers adding up to 10000, default 6000, 3000, 900, 100 |
+| `per_box` | Items per container, per target container, per target container in the core room, default 3, 4, 4; each at most 50 |
+
+**`ambush`**
+
+| Field | What to write |
+|---|---|
+| `rooms` | Required: Corridors, one dictionary each; one is drawn when you are stopped |
+| `sneak` | Who is there in a sneak ambush: an enemy name or a list, one name per person, extra people use the first. This kind never happens if left out; write at least one of the four |
+| `fight` | Who is there in a fight, same format |
+| `question` | Who is there when you are questioned, same format; use people who challenge you first, since they take something and let you pass |
+| `pass` | Who is there when someone just passes by, one person only |
+| `fight_count` | How many people in a fight, [least, most], at most 20; The Long Night's numbers if left out. Fewer come if the corridor marks fewer cells |
+| `surprise` | Whether a fight is an ambush (they know you are there from the start), default true |
+| `text` | The line shown when you are stopped, a localization key; a general line for each kind if left out |
+
+**One corridor in `rooms` of `ambush`**
+
+| Field | What to write |
+|---|---|
+| `map` | Required: One string per row, same as a layout; exactly one P and one E, no people in it |
+| `sneak` | Where the people of a sneak ambush walk: a list of [x, y, to x, to y], one each |
+| `fight` | Where the people of a fight stand: a list of [x, y] |
+| `talk` | Where the people who question you stand: a list of [x, y], three or four cells from P so that they see you at once |
+| `pass` | Where the passer-by stands: [x, y] |
+
+**`unlock`**
+
+| Field | What to write |
+|---|---|
+| `upgrade` | Required: Which entry of the contacts panel: a vanilla id, or one your mod added the vanilla way |
+| `text` | Required: The line on the card while it is locked, a localization key |
+
+**`bring`**
+
+| Field | What to write |
+|---|---|
+| `items` | Required: A list of item ids; carrying one of them is enough |
+| `board` | Required: What the objective board lists as not carried, a localization key |
+| `route` | Required: The line on the route map, a localization key |
+
+**`house_rule`**
+
+| Field | What to write |
+|---|---|
+| `title` | Required: Title of the row on the objective board, a localization key |
+| `text` | Required: What the rule is, a localization key; also on the route map until an alarm goes off |
+
+**`grunts`**
+
+| Field | What to write |
+|---|---|
+| `come` | Whether they come, default true |
+| `guns` | Whether some of them carry guns, default false |
+| `hp_melee` | Required: HP of the ones with melee weapons |
+| `hp_gun` | HP of the ones with guns, same as hp_melee if left out |
+
+**`budget`**
+
+| Field | What to write |
+|---|---|
+| `base` | Required: Base number of the site; the budget of a room is the base times how deep the room is times difficulty |
+| `on` | 1 turns it on (default), 0 off |
+| `hiding` | In ordinary rooms gunmen take cover and can be flanked, and the core room keeps a way through for sneaking; default false |
+| `room` | Who can be drawn in ordinary rooms, a dictionary, see below; placed as drawn if left out. Sites with extra_from_holes ignore the cast and only count rats |
+| `boss` | Who can be drawn in the boss room, same format |
+
+**One list in `budget`**
+
+| Field | What to write |
+|---|---|
+| `kinds` | Required: Who can be drawn, one dictionary each |
+| `also_drawn` | Other people in the layout that are replaced as well: an enemy name or a list |
+| `fixed` | The boss who stays where the layout puts them and counts towards the budget: camp_boss; a boss not written here stays as well but is not counted |
+| `gun_body` | Who carries the guns: thief_gun or cartel_gun; taken from the kind with gun if left out |
+| `gun_user` | Whose gun pool the guns come from: other, merc or cartel; follows gun_body if left out |
+| `gun_tiers` | Gun tiers to draw from, [from, to], 0 to 3; default [0, 1] |
+
+**One kind in `kinds`**
+
+| Field | What to write |
+|---|---|
+| `foe` | Required: An enemy name, or the id of an enemy you registered |
+| `weight` | Required: Weight, higher is drawn more often; 0 is never drawn |
+| `gun` | The gun is drawn from gun_tiers; only for thief_gun and cartel_gun; default false |
+| `holds` | What they hold, only for camp_crew: pipe_weapon, crowbar or hatchet |
+| `cost` | How much budget one of them takes; not needed for enemies The Long Night has priced, required for your own; not with gun, where the drawn gun sets it; whole numbers only |
 
 ## Reference: register_site_moment
 
@@ -1331,7 +1725,7 @@ The Long Night draws a bubble over the person by itself: "!" when there is a job
 | `name` | Required: What the job is called, a localization key: the words on the button in the dialog |
 | `lines` | Required: What is said, a dictionary: offer when asking you, busy while unfinished, ready when handing in, each a localization key or a list of them; no ready needed with wants |
 | `line` | Required: The line in the route map's right column, a localization key; {0} is the progress, {1} the goal |
-| `reward` | Required: An Action<Dictionary<string, object>>: called once when handed in, and gives the reward. Can do what other functions can at that point, plus job (same as job_info) and job_end(word, lines): word keeps a note on how it ended for hello to read later; lines are extra lines on the hand-in receipt (items and money are listed by itself) |
+| `reward` | Required: An Action<Dictionary<string, object>>: called once when handed in, and gives the reward. Can do what other functions can at that point, plus job (same as job_info) and job_end(word, lines): word keeps a note on how it ended for hello to read later; lines are extra lines in the hand-in dialog (items and money are listed by itself) |
 | `pay` | The reward shown on the accept and hand-in buttons, a localization key or [key, numbers...]; none if left out |
 | `goal` | How many times it has to be done, 1 to 100, default 1; call the job_step action each time |
 | `wants` | For jobs that want goods: a dictionary with the parameters of open_handover (who, look and lines default to his), or a Func<Dictionary<string, object>, object> returning one. No goal or job_step then; handing the goods over completes it |
@@ -1493,7 +1887,8 @@ Route maps:
 | `maps[0]：#0(1,1) 和 #1(1,1) 压在一起` (these overlap) | Two stations are in the same spot. `#0(1,1)` is station 0 at column 1, row 1 | Move one |
 | `maps[0]：线 … 从 #1(2,1) 身上穿过` (a link passes through a station) | The link crosses another station | Change `path`, or move the station |
 | `maps[0]：线 … 和线 … 叠在同一段上` (two links share a stretch) | Two links run along the same stretch | Give one of them another `path` |
-| `maps[0]：从 E0 走普通的线，走不到 #3(1,0)` (not reachable by normal links) | Only rubble or a shortcut leads there | Add a normal link |
+| `maps[0]：从哪个入口走普通的线，都走不到 #3(1,0)` (not reachable by normal links from any entry) | Only rubble or a shortcut leads there | Add a normal link |
+| `maps[0]：从 E1 连塌方也算上，还是走不到 #3(1,0)` (not reachable from this entry even with rubble) | From this entry only a shortcut leads there, or nothing does | Add a normal link or rubble |
 | `maps[0].exits[0]：要正好一条线，现在是 0 条` (needs exactly one link) | The exit has no link, or several | Keep exactly one |
 | `maps[0]：有检修通道就要有一站 core，打通过它才开（shortcut_after）；写了 never_blocks 的不算` (a shortcut needs a core room) | The map has no core room | Set `core` on a station, or change `shortcut_after` |
 
@@ -1503,13 +1898,13 @@ Layouts and loot:
 |---|---|---|
 | `rooms.yard[0]：第 1 行 10 个字，第 0 行 11 个，要一样长` (rows must be the same length) | One row is short | Fill it up |
 | `rooms.yard[0]：第 0 行有“x”，不认识这个字` (unknown character) | The character is not in the table | See [Characters you can use](#characters-you-can-use) |
-| `rooms.yard[0]：第 0 行有“d”，这个字没开放（…）` (character not available) | The Long Night uses it itself | Use another one |
+| `rooms.yard[0]：第 0 行有“&”，这个字没开放（…）` (character not available) | The Long Night uses it itself | Use another one |
 | `rooms.yard[0]：从入口走不到 箱子 …` (container not reachable) | Walls close it off | Open a way |
 | `rooms.yard[0]："B"（营地头儿，只许放在难关房）` (Gauntlet only) | An ordinary room has `R`, `B` or `b`, or shares its group with the Gauntlet | Give the Gauntlet its own group |
 | `rooms.hall[0].patrols[0]：起点 (9,1) 上没有人` (no one at the start) | The patrol position is off | Count from 0, column first |
 | `[地点登记] yourmod.depot loot.common：没有 wrie 这样东西，划掉` (no such item, dropped) | The item ID is wrong, or the item is not in the game yet. The site is still accepted | Correct the ID |
 | `loot.hot：一样都不剩，每档至少一样` (nothing left in this tier) | Every item in this tier was dropped | Correct the IDs, or add an item |
-| `boss：没有一站写了 boss = true` (no station has boss = true) | The `boss` field is there, but no map has a Gauntlet | Set `boss` on a station, or remove the field |
+| `boss：没有一站写了 boss = true，这一栏先用不上` (no station has boss = true, so the field does nothing) | The `boss` field is there, but no map has a Gauntlet; the site is still accepted | Set `boss` on a station, or remove the field |
 
 Functions:
 

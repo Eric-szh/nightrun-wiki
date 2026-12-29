@@ -166,7 +166,7 @@ A field marked "may be a function" also takes a `Func<Row, object>`. The functio
 |---|---|---|
 | `name` | Name, a localization key. | Required. Without it the whole entry is refused. |
 | `picture` | Picture on the battlefield. May be a function, to switch pictures by its states. | Required. Without it the whole entry is refused. |
-| `desc` | Description, a localization key. | No description. |
+| `desc` | Description, a localization key. May be a function. | No description. |
 | `icon` | Small picture for the bottom bar, also drawn on the battlefield when `picture` is unusable. | `picture` scaled down. |
 | `hp` | Health, 1 to 1000000. May be a function, asked once when it is placed. | 10. |
 | `armor` | Armor worn, one or a list: `light`, `standard`, `special`, `heavy`, `old`, `lining`, or your own `{ prot, eff, dur, max, temp }`: protection, efficiency in percent, durability, full durability, temporary health. Write at least one of `dur` and `max`, above 0, or the field is dropped. May be a function. | No armor. |
@@ -180,6 +180,8 @@ A field marked "may be a function" also takes a `Func<Row, object>`. The functio
 | `move` | Tiles per move, 0 means it cannot walk. May be a function. | 0. |
 | `head` | The small line above its head: a localization key, or `[key, numbers...]`. May be a function. | No line. |
 | `tip` | Extra tooltip lines, same as `head`, or a list of those. May be a function. | No extra lines. |
+| `down_head` | The small line over it while it is down, same as `head`. May be a function. Interface version 12. | No line. |
+| `sounds` | Its own sounds: a table with `place` (put down), `back` (taken back), `hurt` (loses health), `down` (goes down) and `move` (one walk); each value is the name of a sound in your mod. Interface version 12. | The usual ones; nothing for place, back and move. |
 | `eats` | The only states that affect it: `pain`, `bleed`, `stun`, `hobble`, `trip`, `hold`, `suppress`, `flash`, `ash`, `powder`, or `"mod_id:state"`. | With neither this nor `eats_not`, none do. |
 | `eats_not` | Every state affects it except these. Cannot be combined with `eats`. | As `eats` says. |
 | `on_hit` | Trial. It works out its own HP loss when hit; see [Working out its own damage](#working-out-its-own-damage). | Normal damage. |
@@ -334,6 +336,82 @@ Example: the robot dog loses at most 8 per bullet and pulls out when it would be
         // The guide's on_hit ends here
 ```
 
+## Change its looks and sounds
+
+Interface version 12. The description changes with its health, putting it down and going down use your own sounds, and a small line shows over it while it is down:
+
+```csharp
+private static void LookAndSound(Row dog)
+{
+    // sound files live in Sounds/, written by name
+    dog["sounds"] = new Row { { "place", "hum" }, { "down", "hum" } };
+    dog["desc"] = new Func<Row, object>(at => (int)((Row)at["who"])["hp"] < 10 ? "yourmod:dog_hurt" : "yourmod:dog_desc");
+    dog["down_head"] = "yourmod:dog_broken";              // small line over it while it is down
+}
+```
+
+`hum` is a sound in the sample mod's `Sounds` folder. Put `dog_hurt` and `dog_broken` into your localization tables.
+
+## After it goes down
+
+Interface version 12. An ally with `down` set to `stay` remains where it fell. It can be brought back, and it can act one last time as it goes down.
+
+### Bring it back
+
+With `fallen` set to `true`, `heal` makes a fallen ally stand up once it gains health, with no AP. Enemies and the hero cannot be brought back this way. If someone stands on its tile, `ok` is false and `why` is `cell`. The button needs `fallen` too, or the fallen one cannot be picked.
+
+```csharp
+private static void RegisterRevive(Action<string, string, Row, Action<Row>> action)
+{
+    var row = new Row { { "name", "yourmod:fix_dog" }, { "who", "hero" }, { "pick", "unit" }, { "side", "ally" }, { "range", 1 }, { "fallen", true } };
+    action("yourmod", "fix_dog", row, ctx =>
+    {
+        Row got = ((Func<Row, Row>)ctx["heal"])(new Row { { "target", ctx["target"] }, { "amount", 15 }, { "fallen", true } });
+        if ((int)got["done"] == 0) ((Func<Row, Row>)ctx["refuse"])(new Row());     // nothing healed, refund
+    });
+}
+```
+
+### Act as it goes down
+
+In a `downed` moment where `who` is the fallen ally, `strike`, `strike_line` and `strike_blast` still work for it.
+
+```csharp
+private static void RegisterLastShot(Action<string, string, string, Row, Action<Row>> moment)
+{
+    // the dog explodes as it goes down
+    moment("yourmod", "dog_bang", "downed", new Row { { "who", "dog" } }, ctx =>
+        ((Func<Row, Row>)ctx["strike_blast"])(new Row { { "x", ((Row)ctx["who"])["x"] }, { "y", ((Row)ctx["who"])["y"] }, { "damage", 30 }, { "radius", 1 } }));
+}
+```
+
+The dog now deals 30 damage around itself as it goes down. For how moments are written, see [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#reference-register-moment).
+
+## Mend armor
+
+Interface version 12. `mend_armor` restores durability of the armor an ally wears, in button functions and moment functions.
+
+| Argument | What to write | If omitted |
+|---|---|---|
+| `target` | Which ally. | Whoever pressed the button; `who` in moment functions. |
+| `amount` | Points to restore, 0 to 9999. | 0. |
+| `piece` | Which piece, counted from 0. | The most worn one. |
+| `cap` | Highest durability to restore each piece to: a whole number, or a list (`int[]`) in the order of the pieces. | Full. |
+
+Returns `done` (points restored) and `piece` (which one, -1 if none).
+
+```csharp
+private static void RegisterMend(Action<string, string, Row, Action<Row>> action)
+{
+    var row = new Row { { "name", "yourmod:mend_dog" }, { "who", "hero" }, { "pick", "unit" }, { "side", "ally" }, { "range", 1 } };
+    action("yourmod", "mend_dog", row, ctx =>
+    {
+        Row got = ((Func<Row, Row>)ctx["mend_armor"])(new Row { { "target", ctx["target"] }, { "amount", 20 } });
+        if ((int)got["done"] == 0) ((Func<Row, Row>)ctx["refuse"])(new Row());     // armor is full, or there is none
+    });
+}
+```
+
 ## Buttons
 
 A button appears in the command bar of whoever is being controlled, in the order of registration.
@@ -416,7 +494,7 @@ action("yourmod", "terminal", hack, ctx =>
 
 var patch = new Row { { "name", "yourmod:patch" }, { "pick", "thing" }, { "on", "unit" }, { "side", "ally" }, { "fallen", true } };
 action("yourmod", "patch", patch, ctx =>
-    ((Func<Row, Row>)ctx["heal"])(new Row { { "target", ctx["target"] }, { "amount", 20 } }));   // ctx["target"] is the clicked person
+    ((Func<Row, Row>)ctx["heal"])(new Row { { "target", ctx["target"] }, { "amount", 20 }, { "fallen", true } }));   // ctx["target"] is the clicked person
 ```
 
 ```csharp
@@ -489,6 +567,15 @@ Hits an enemy once. Hit chance, armor, cover and enemies turning hostile work as
 | `recoil` | Shooting: recoil in percent. | 100. |
 | `suppress`, `through` | Shooting: `true` to suppress, or to shoot through boxes. | Neither. |
 | `noise` | Shooting: loudness, as `noise` of `gun_stats`. | As that gun class. |
+| `say` | A line that floats over the attacker before the attack: a localization key, or `[key, numbers...]`. Interface version 12. | Nothing. |
+
+```csharp
+private static void Shout(Row ctx)
+{
+    var strike = (Func<Row, Row>)ctx["strike"];
+    strike(new Row { { "target", ctx["target"] }, { "damage", 8 }, { "say", "yourmod:dog_say" } });    // a line floats up before the shot
+}
+```
 
 Returns `ok`, `hit` (whether it landed), `lost` (health taken) and `down`. If nothing was done, `ok` is false and `why` is `over` (the fight is over), `by`, `target`, `gun` (wrong gun arguments), `sight`, `reach` or `guard` (the attacker was first put down by an enemy on overwatch). In previews nothing is really hit and the likelier outcome is returned.
 
@@ -562,6 +649,7 @@ Fires a straight line. Everyone standing on it is hit once: it always hits, and 
 | `spare` | `hero` spares the hero, `ours` spares the hero and allies. | Both sides are hit. |
 | `sound` | Plays a sound from your mod. | Silent. |
 | `look` | `laser` draws it as a laser. | A thin line. |
+| `say` | A line that floats over `by` before it fires, like `say` of `strike`. Interface version 12. | Nothing. |
 
 Returns `ok`, `hit` (people on the line) and `cells` (tiles covered). If nothing was done, `why` is `over`, `by`, `dir`, `cell` (`start` is not a tile of the room) or `guard`.
 
@@ -657,7 +745,7 @@ static Row Module(Row ctx)
 
 ### Ask which tiles are covered
 
-Functions of fields such as `cells` and `can` have two more read-only actions: `line` takes `dir`, `range`, `through`, `start` and `over`, and `blast` takes `cell` and `radius`. Both return `ok` and `cells`, exactly matching what would really be hit. Button functions and moment functions can use them too.
+Functions of fields such as `cells` and `can` have two more read-only actions: `line` takes `dir` (`all` means all eight directions), `range`, `through`, `from`, `start` and `over`, and `blast` takes `cell` and `radius`. Both return `ok` and `cells`, exactly matching what would really be hit. Button functions and moment functions can use them too; in a moment with no person in it, `line` needs `from` or `start`.
 
 ### Example: call support once per trip
 
@@ -735,26 +823,28 @@ Register a kind of thing that stays on tiles (gas, traps, cover) with `register_
 
 `register_ground(mod ID, name, columns)`:
 
-| Column | What to write | If left out |
-|---|---|---|
-| `name` | Localization key, the name players see. Required. | The whole entry is rejected. |
-| `form` | `patch` an area on the floor; `item` an object on the floor; `cover` waist high, blocks the way and bullets but not sight; `tall` (trial) taller than a person, blocks sight too. | `patch`. |
-| `picture` | Picture name. Your mod's pictures are searched first, then The Long Night's; `item:item ID` uses the picture of that item. A `patch` can have one too (trial): it is laid on the floor at its own size, 48 pixels to a tile; for patches that join up, add 47 pictures named with `_` and the sum of the neighbours: up 1, up right 2, right 4, down right 8, down 16, down left 32, left 64, up left 128, where a diagonal only counts when both tiles beside it are there. Trial: it can also be a list of names (`new[] { "scrap_a", "scrap_b" }`); one is picked by the tile position, the same one every time, and with four or more no two neighbouring tiles look alike. A list is never joined up. | A small square; a `patch` is only coloured. |
-| `color` | Colour of a patch, written like `#7FBF3F`. Not painted when a `patch` has only a `picture`. | Pale green. |
-| `bleed` | Trial. With `true`, whoever is hurt bleeds. | No bleeding. |
-| `side` | Who triggers it by walking in or standing there: `any`, `foe`, `ours`, `none`. | `any`. |
-| `once` | Gone after it triggers once. | It stays. |
-| `damage` | HP lost per trigger. | No damage. |
-| `pain` | Pain added per trigger. | No pain. |
-| `radius` | 0 to 2. Blasts this many rings, worked out like `strike_blast`. | Only whoever stepped on it. |
-| `spare` | Who the blast leaves out: `hero`, `ours`. | Everyone is hit. |
-| `leave` | When you leave the room: `gone` it disappears; `stay` it is still there when you return. | `gone`. |
-| `avoid` | Trial, `patch` only. With `true`, enemies it would hurt walk around it and step in only when there is no other way. | Enemies ignore it and walk through. |
-| `width` | Trial, `cover` and `tall` only. How many tiles wide it is, 1 or 2, see [cover two tiles wide](#cover-two-tiles-wide). | 1. |
-| `sturdy` | Trial, `cover` only. With `true`, the enemy card that blasts cover away cannot remove it, same as crates. Use it for things that can be searched. | One blast removes it. |
-| `topple` | Trial, `tall` only. It can be pushed or shot over, see [things that topple](#things-that-topple). | It cannot topple. |
-| `enter` | Function: someone triggered it. | Not called. |
-| `gone` | Function: it is gone; `ctx` has `why`: `time`, `used`, `broken`, `lifted` or `toppled`. | Not called. |
+**Fields of a thing on tiles**
+
+| Field | What to write |
+|---|---|
+| `name` | (required) Localization key, the name players see |
+| `form` | patch, an area on the floor (default); item, an object on the floor; cover, waist high, blocks the way and bullets but not sight; tall (trial), taller than a person, blocks sight too |
+| `picture` | Picture name. Your mod's pictures are searched first, then The Long Night's; item:item ID uses the picture of that item. A patch can have one too (trial): it is laid on the floor at its own size, 48 pixels to a tile; for patches that join up, add 47 pictures named with _ and the sum of the neighbours: up 1, up right 2, right 4, down right 8, down 16, down left 32, left 64, up left 128, where a diagonal only counts when both tiles beside it are there. Trial: it can also be a list of names (new[] { "scrap_a", "scrap_b" }); one is picked by the tile position, the same one every time, and with four or more no two neighbouring tiles look alike. A list is never joined up. A small square if left out; a patch is only coloured |
+| `color` | Colour of a patch, written like #7FBF3F, pale green if left out. Not painted when a patch has only a picture |
+| `bleed` | Trial. true: whoever is hurt bleeds |
+| `side` | Who triggers it by walking in or standing there: any (default), foe, ours, none |
+| `once` | true: gone after it triggers once; it stays if left out |
+| `damage` | HP lost per trigger, none if left out |
+| `pain` | Pain added per trigger, none if left out |
+| `radius` | 0 to 2. Blasts this many rings, worked out like strike_blast; only whoever stepped on it if left out |
+| `spare` | Who the blast leaves out: hero, ours; everyone is hit if left out |
+| `leave` | When you leave the room: gone, it disappears (default); stay, it is still there when you return |
+| `avoid` | Trial, patch only. true: enemies it would hurt walk around it and step in only when there is no other way; they ignore it and walk through if left out |
+| `width` | Trial, cover and tall only. How many tiles wide it is, 1 (default) or 2, see "Cover two tiles wide" below |
+| `sturdy` | Trial, cover only. true: the enemy card that blasts cover away cannot remove it, same as crates, use it for things that can be searched; one blast removes it if left out |
+| `topple` | Trial, tall only. It can be pushed or shot over, a dictionary, see "Things that topple" below; it cannot topple if left out |
+| `enter` | Function: called when someone triggers it |
+| `gone` | Function: called when it is gone; why in ctx is time, used, broken, lifted or toppled |
 
 The `ctx` of `enter` and `gone` has `cell`, `thing` (`no`, `kind`, `x`, `y`) and, for whoever stepped on it, `who`. It can use the same actions as a moment function.
 
@@ -787,17 +877,19 @@ Trial, needs interface version 10. With `width` set to 2 it takes two tiles side
 
 ### Things that topple
 
-Trial: names may still change. Needs interface version 10. Columns of `topple`:
+Trial: names may still change. Needs interface version 10. The `topple` field is a dictionary.
 
-| Column | Value | If left out |
-|---|---|---|
-| `cells` | Tiles it lands on, 1 to 3. | 2. |
-| `pain` | Pain added to anyone under it, 0 to 100. | 0. |
-| `stun` | Rounds anyone under it is stunned, 0 to 3. | 0. |
-| `ap` | AP to push it, 0 to 9. | 1. |
-| `hit` | Whether bullets and explosions knock it over. | `true`. |
-| `into` | What the tiles it lands on become: `cover`, or a name you registered. One piece per tile. | `cover`. |
-| `into_wide` | What it becomes when it falls sideways onto two free tiles: the name of something you registered with `width` 2. When it falls up or down, or one of the tiles is taken, `into` is used. | Always `into`. |
+**What goes in `topple`**
+
+| Field | What to write |
+|---|---|
+| `cells` | Tiles it lands on, 1 to 3, default 2 |
+| `pain` | Pain added to anyone under it, 0 to 100, default 0 |
+| `stun` | Rounds anyone under it is stunned, 0 to 3, default 0 |
+| `ap` | AP to push it, 0 to 9, default 1 |
+| `hit` | Whether bullets and explosions knock it over, default true |
+| `into` | What the tiles it lands on become: cover (default), or a name you registered. One piece per tile |
+| `into_wide` | What it becomes when it falls sideways onto two free tiles: the name of something you registered with width 2. When it falls up or down, or one of the tiles is taken, into is used; always into if left out |
 
 - Stand above, below, left or right of it, click it and choose "Topple". With `hit`, anyone holding a gun can also choose "Shoot".
 - It falls away from whoever pushes or hits it. With a wall right behind, it cannot fall and stays up even when shot. A wall or anything standing stops it, so it lands on fewer tiles.
