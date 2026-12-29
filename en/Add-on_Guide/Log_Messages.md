@@ -30,6 +30,7 @@ Search for your mod ID first, for example `yourmod`. Then look at the word in sq
 | `[指挥]` | An order to an enemy was not followed | [Enemies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#when-a-commander-goes-wrong) |
 | `[友方]`, `[友方登记]` | A step an ally wanted to take was not done, or a picture is missing | [Allies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#troubleshooting) |
 | `[登记]` and your site ID | A site function threw an exception | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#troubleshooting) |
+| `[环境音]` | A site's background sound has a wrong name or a missing file | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#troubleshooting) |
 | `[投掷物]` | Throwable tags | [Melee, Plates and Throwables](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Melee,_Plates_and_Throwables.md#troubleshooting) |
 | `[接口]` | A query failed | [Queries and Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md#troubleshooting) |
 

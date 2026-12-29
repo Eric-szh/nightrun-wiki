@@ -20,7 +20,7 @@ Ask The Long Night something from code, or get told when a Night Run starts or e
 | When a Night Run starts and ends | [Messages](#messages) |
 | What the player destroyed, and which boss prize they opened | [Messages](#messages) |
 
-Two functions work the other way round: when your mod changes a gun, call [gun_changed](#gun_changed) to tell The Long Night. To keep some items when the player goes down, use [register_keepsake](#keep-items-when-the-player-goes-down).
+Two functions work the other way round: when your mod changes a gun, call [gun_changed](#gun_changed) to tell The Long Night. To keep some items when the player goes down, use [register_keepsake](#keep-items-when-the-player-goes-down). To read and write the traits of a rat, use `traits_of` and `set_traits`, see [Give rats new traits](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#give-rats-new-traits).
 
 ## Ask once
 
@@ -57,7 +57,7 @@ A `null` from `Lookup` is not the same as a `null` from the function itself. `gu
 
 ### Check the version first
 
-`api_version` returns an integer. It goes up by one when functions or fields are added. Existing ones are never renamed or removed. It is 8 now.
+`api_version` returns an integer. It goes up by one when functions or fields are added. Existing ones are never renamed or removed. It is 10 now.
 
 ```csharp
 private static bool NightRunReady()
@@ -93,7 +93,7 @@ Returns the interface version.
 Func<int>
 ```
 
-- **Returns**: an integer, 8 now.
+- **Returns**: an integer, 10 now.
 - **Example**: see [Check the version first](#check-the-version-first).
 
 ### in_run
@@ -358,6 +358,15 @@ The Long Night can list the fields a registration takes. Print them during devel
 | `stat_fields` | `Func<string, Dictionary<string, string>>` | The name of a number, for example `"hit"` | The keys you can use with it. With `null` or any other word, all the numbers |
 | `site_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields of a site |
 | `site_moment_fields` | `Func<string, Dictionary<string, string>>` | The name of a site moment | The keys that moment gives you |
+| `locked_box_fields` | `Func<Dictionary<string, string>>` | Nothing | Trial. Fields of a locked box |
+| `enemy_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_enemy` takes |
+| `card_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_card` takes |
+| `ally_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_ally` takes |
+| `action_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_action` takes |
+| `trait_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_trait` takes |
+| `event_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_event` takes |
+| `person_fields` | `Func<Dictionary<string, string>>` | Nothing | Trial. The fields `register_person` takes |
+| `job_fields` | `Func<Dictionary<string, string>>` | Nothing | Trial. The fields `register_job` takes |
 
 Each dictionary maps a name to a description, Chinese first and English after the vertical bar.
 
@@ -386,6 +395,17 @@ Get these with `Lookup` too. The page on the right explains how to use them.
 | `drop_state` | `Func<string, string, bool>` | Removes it | [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md) |
 | `register_site` | `Action<string, Row>` | Adds a site | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md) |
 | `register_site_moment` | `Action<string, string, string, string, Row, Action<Row>>` | Does something when the player sets out for your site, enters a room, or finishes | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md) |
+| `register_locked_box` | `Action<string, string, Row>` | Trial. Adds a kind of locked box | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#place-a-locked-box) |
+| `register_event` | `Action<string, Row>` | Adds a "?" event | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#reference-register_event) |
+| `register_person` | `Action<string, Row>` | Trial. Adds a person who stands in a room | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#reference-register_person) |
+| `register_job` | `Action<string, Row>` | Trial. Adds a job someone can give the player | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#reference-register_job) |
+| `register_enemy` | `Action<string, Row>` | Adds a kind of enemy | [Enemies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#how-to-register-an-enemy) |
+| `register_card` | `Action<string, Row>` | Adds an enemy intent card | [Enemies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#how-to-register-a-new-intent-card) |
+| `register_commander` | `Action<string, string, Row, Func<Row, object>>` | Decides what enemies do each turn | [Enemies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#how-to-register-a-commander) |
+| `register_ally` | `Action<string, string, Row>` | Adds a kind of ally | [Allies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#how-to-register-an-ally) |
+| `register_action` | `Action<string, string, Row, Action<Row>>` | Adds a battle button | [Allies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#buttons) |
+| `register_ground` | `Action<string, string, Row>` | Adds something that lies on a tile | [Allies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#things-on-tiles) |
+| `register_trait` | `Action<string, string, Row>` | Adds a rat trait | [Allies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#give-rats-new-traits) |
 | `register_keepsake` | `Action<string, string, Func<GameItem, bool>>` | Decides which items are kept when the player goes down | [Keep items when the player goes down](#keep-items-when-the-player-goes-down) |
 
 ## Keep items when the player goes down
@@ -567,7 +587,7 @@ The Long Night writes the reason to `%USERPROFILE%\AppData\LocalLow\Questing Goo
 
 | Log line | Why | What to do |
 |---|---|---|
-| `[接口] 给别的 mod 的公开接口已挂上（版本 8）` (the public interface for other mods is ready, version 7) | The Long Night is ready. The number is the interface version | Nothing. If the line is missing, The Long Night did not load |
+| `[接口] 给别的 mod 的公开接口已挂上（版本 10）` (the public interface for other mods is ready, version 10) | The Long Night is ready. The number is the interface version | Nothing. If the line is missing, The Long Night did not load |
 | `!! [接口] gun_stats 出错（只记这一次）：…` (gun_stats failed, logged only once) | Reading the item caused an error, and the query treated it as not a gun. Each function logs only its first error | Read the error that follows. Most often the gun lacks a vanilla tag |
 | `[登记枪] read_config 没有这个配置：XX` (no such setting) | The name is misspelled, or this version no longer has the setting | Check upper and lower case, and fall back to your own default |
 | `[登记] yourmod 的 pouch：倒下不丢的函数出错，这件当作不留：…` (the function failed, this item is not kept) | Your `register_keepsake` function threw an exception | Read the error that follows. Most often `parentInventory` was `null` and the code did not check for it |

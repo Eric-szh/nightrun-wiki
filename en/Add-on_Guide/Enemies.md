@@ -243,6 +243,72 @@ private static Row Drip()
 }
 ```
 
+### A pack that guards a spot
+
+```csharp
+// Three of them watch a circle and leave you alone outside it; once half are down, the rest run
+private static Row WildDog()
+{
+    return new Row
+    {
+        { "source", "yourmod" },
+        { "like", "rat" },
+        { "name", "yourmod:wild_dog" },
+        { "hp", 35 },
+        { "damage", 10 },
+        { "pack", "wild_dogs" },
+        { "guard", 4 },
+        { "rout_pct", 50 },
+    };
+}
+```
+
+Trial, interface version 10 and up. Draw as many in the layout as you want in the pack.
+
+- **The circle**: `guard` is the radius in tiles, outlined on the floor. The centre is the middle of where the pack stands. To guard a certain tile, such as a container, write `guard_at` in the layout.
+- **Until they are provoked**: they do not move or attack, have no vision cone and do not react to noise. Hitting them now is not a sneak attack and gets no sneak bonus. The player can turn back, but the room does not count as cleared, so the way on stays shut.
+- **What provokes them**: the player or an ally stepping or being placed inside the circle, or the player's side attacking anyone or shooting anything in the room. A push or a stun counts even when it does no damage.
+- **Turning hostile**: when one does, the whole pack does, and they attack from the next round on. After leaving and coming back, those still standing are guarding again, and `rout_pct` counts from those present then.
+- **Running**: once `rout_pct` of the pack is down, the rest run for the door at once and the room counts as cleared; if the player leaves, they are gone. 50 means two of three, two of four, or three of five.
+- `pack` also works alone: no circle, but they turn hostile and run together.
+- To have them attack from both sides, put `rat_flank` in `deck`: it prefers a cell that pins the player between two of them, and deals 10 more damage when it does. To decide yourself who goes where, use a [commander](#let-your-code-decide-how-enemies-fight).
+
+### Neutral people and people carrying something
+
+```csharp
+// A courier carrying 25: bothers nobody, and runs for the door once he turns hostile
+private static Row Courier()
+{
+    return new Row
+    {
+        { "source", "yourmod" },
+        { "like", "scavenger" },
+        { "name", "yourmod:courier" },
+        { "attitude", "neutral" },
+        { "carries", 25 },
+        { "runs_when_alerted", true },
+    };
+}
+
+// Registered on the dropped moment: count what he had for this trip
+private static void Dropped(Row ctx)
+{
+    if (!(ctx["carries"] is int)) return;
+    var get = (Func<Row, Row>)ctx["trip_get"];
+    var set = (Func<Row, Row>)ctx["trip_set"];
+    int had = (int)get(new Row { { "name", "found" } })["value"];
+    set(new Row { { "name", "found" }, { "value", had + (int)ctx["carries"] } });
+}
+```
+
+Trial, interface version 10 and up.
+
+- People with `attitude` set to `neutral` mind their own business and do not keep a room from being cleared. They ignore attacks on others, and a masked player too. To have them refuse a masked player, check `masked` on the `hero` in your button function. If the player's side attacks one, or one of them sees a theft, every `neutral` in the room turns hostile. Your code can do the same with the `turn_hostile` action. They stay hostile for the rest of the trip, even after you leave the room and come back.
+- Clicking one opens a small menu. To make him talk or trade, register a button with `register_action`, `pick` set to `thing` and `on` set to `unit`, see [Allies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md).
+- `head` is the mark over his head until he turns hostile, written like `picture`. Left out, one of The Long Night's own is used.
+- `carries` with an item id: it drops on his tile when he goes down or surrenders, and goes into Spoils when the player leaves the room. With a number, it is money: only the `dropped` moment is called, and your function decides what the player gets.
+- With `runs_when_alerted` set to `true`, he runs for the door once hostile, without fighting or going for the alarm. If he gets out, what he carried is gone. Add `awake` set to `true` to have him run from the start.
+
 ## Pictures
 
 They go in `Textures/Items` in your mod. With `picture` set to `"yourmod:zombie"`, these files are used:
@@ -308,11 +374,17 @@ If `source` or `like` is wrong, the whole enemy is rejected. If any other field 
 | `identity` | target (fair game), bystander or faction; reputation follows it |
 | `faction` | Which faction, when identity is faction: lower, upper, security, black_market, revolution |
 | `rep` | false: hurting or killing him never changes reputation; true: follows identity |
-| `attitude` | What he does on seeing you: hostile attacks, territorial challenges first |
+| `attitude` | What he does on seeing you: hostile attacks, territorial challenges first; neutral (trial) leaves you alone, and attacking one turns every neutral enemy in the room hostile |
 | `awake` | true: he comes for you as soon as you enter; false: he starts unaware |
 | `feels_pain` | false: he feels no pain |
 | `firm` | true: never surrenders, never flees from wounds or being alone |
 | `mute` | true: never calls out to others |
+| `pack` | Trial. Name of the pack he belongs to, any text: when one turns hostile, the whole pack does |
+| `guard` | Trial. Watches over a circle this many cells in radius, 0 to 20, outlined on the floor: leaves you alone until you or an ally steps inside or attacks anyone in the room; the room is not cleared until they are dealt with |
+| `rout_pct` | Trial. Percent of the pack that must fall before the rest run for the door and the room counts as cleared; 1 to 100, requires pack or guard |
+| `head` | Trial. Mark over his head until he turns hostile, written like picture; only for neutral enemies and ones with guard |
+| `carries` | Trial. What he carries: an item id, dropped when he goes down or surrenders and added to Spoils when you leave the room; or a number for money, which calls the dropped moment so your function decides what to give. Gone if he gets out of the door |
+| `runs_when_alerted` | Trial. true: runs for the door as soon as he turns hostile, without fighting or going for the alarm |
 | `drops` | What is found on him afterwards: item id to percent chance |
 | `deck` | Melee intent cards: an enemy name (fights like him), or a table (card name to count) |
 | `gun_deck` | Intent cards while he has a gun and ammo, same format; a table also requires gun |
@@ -381,6 +453,7 @@ When none of his cards can be used this turn, a melee enemy plays Pursue, and on
 | `rat_tear` | Tearing bite, always bleeds; move -1; damage +0 |
 | `rat_ankle` | Bites the ankle and slows you next turn; move -1; damage -5 |
 | `rat_charge` | Charges in a straight line along your row or column; ramming adds extra damage; damage +0 |
+| `rat_flank` | Bites, preferring a cell that pins you between two of them; move +0; damage +0 |
 | `meat_ram` | Rams you back one cell; move +0; damage +0 |
 | `meat_gnaw` | Heavy bite, always bleeds; move -1; damage +10 |
 | `meat_charge` | Charges in a straight line; ramming adds extra damage; damage +0 |
@@ -564,6 +637,7 @@ One entry in `foes`:
 | `foe` | Its name |
 | `x`, `y` | The cell it stands on |
 | `cards` | The cards it can play, one entry each: `card` the name, `cells` where it can stop |
+| `target` | Who The Long Night means this enemy to attack this turn (a unit id on your side) |
 
 Each entry in `cells` has `x`, `y`, `steps` how far the walk is, `hits` whether it can hit the player from there (always `false` for `move`, `dash` and `devour`, which do not attack; work it out from the player's position), `cover` whether that cell has cover against the player, and `seen` whether the player can see it. When `cells` is empty you can pick the card but not the cell, as with ultimates, charges and pounces.
 
@@ -583,6 +657,7 @@ One dictionary per order, in an array or a `List`. Return `null` to let everyone
 | `card` | Which card, a name from `cards` | The one it drew |
 | `cells` | Where to stop, best first, each with `x` and `y`; you can pass entries from `cells` straight back | It picks |
 | `hold` | `true`: only go to your cells | Hitting the player comes first |
+| `target` | Who to attack: the id of a standing unit on your side (interface version 9) | The Long Night picks |
 
 - **Hitting comes first**: it goes to the first of your cells it can reach and hit the player from. If there is none but its own choice can hit, it uses its own. If nothing can, it goes to the first of your cells it can reach. When the player moves away it picks again in the same order. For flanking or falling back, write `hold`.
 - **`move` does not change**: the cell shown is the cell he goes to, even if the player walks away.
@@ -626,7 +701,6 @@ When an order is not followed, the log line starts with `[指挥]` and says who 
 
 | Card | What it does |
 |---|---|
-| `rat_flank` | Bites, preferring a cell that pins you between two rats |
 | `rat_screech` | Screeches: other rats move further next turn |
 | `rat_burrow` | Burrows and comes up next to you to bite |
 | `rat_swarm` | Ultimate: winds up a turn, then every rat in the room charges |

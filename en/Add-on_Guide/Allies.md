@@ -13,7 +13,7 @@ An ally is another person or thing on the player's side. The player can control 
 | Ally | `register_ally` | How much health and AP a kind of ally has, how far it walks, and who controls it. |
 | Button | `register_action` | An extra command at the bottom left for the hero or an ally. It is how allies are placed and how they attack. |
 | Acting by itself | The ally's `brain` field | Your function, which decides where it walks next or which button it presses. |
-| Actions | `ctx` of button and moment functions | `place` puts an ally down, `take_back` takes it back, `strike` hits, `shift` moves a person, `strike_line` strafes, `strike_blast` bombs, `drop_item` air drops, `lay` puts things on tiles. |
+| Actions | `ctx` of button and moment functions | `place` puts an ally down, `take_back` takes it back, `strike` hits, `shift` moves a person, `strike_line` strafes, `strike_blast` bombs, `drop_item` air drops, `use_item` uses up a carried item, `lay` puts things on tiles. |
 
 Register inside `ModHook.OnModItemDirectoryInit`. Nothing is accepted while the player is in a room.
 
@@ -181,11 +181,16 @@ A field marked "may be a function" also takes a `Func<Row, object>`. The functio
 | `tip` | Extra tooltip lines, same as `head`, or a list of those. May be a function. | No extra lines. |
 | `eats` | The only states that affect it: `pain`, `bleed`, `stun`, `hobble`, `trip`, `hold`, `suppress`, `flash`, `ash`, `powder`, or `"mod_id:state"`. | With neither this nor `eats_not`, none do. |
 | `eats_not` | Every state affects it except these. Cannot be combined with `eats`. | As `eats` says. |
+| `on_hit` | Trial. It works out its own HP loss when hit; see [Working out its own damage](#working-out-its-own-damage). | Normal damage. |
 | `control` | Who controls it: `none` (nobody), `player`, or `self` (acts by itself, also needs `brain`). May be a function. | `none`. |
 | `brain` | What to do next when it acts by itself, see [Let it act by itself](#let-it-act-by-itself). | A `self` ally just stands. |
 | `plan` | Text above its head at the start of the turn saying what it is about to do. | Nothing. |
 | `down` | After it goes down: `stay` (stays there without blocking) or `gone` (vanishes). With `stay`, the picture for lying down is the picture name plus `_body`; without that file a flat block is drawn. | `stay`. |
 | `robbable` | `true`: it can be robbed or disarmed. | It cannot. |
+| `pin_name` | Not open in this version yet. When it pins an enemy with `hold` (in button functions), the name of the status shown on that enemy: a localization key; `{0}` is the turns left. | The built-in one. |
+| `pin_desc` | Not open in this version yet. Description of that status, a localization key; `{0}` as above. | The built-in one. |
+| `pin_icon` | Not open in this version yet. Icon of that status. | The built-in one. |
+| `pin_picture` | Not open in this version yet. Picture drawn over the pinned enemy's feet. | The built-in one. |
 | `unseen` | What an enemy does on seeing it while nobody has noticed you: `you` (as if it saw you), `look` (walks over to check) or `ignore`. | `you`. |
 | `leave` | When the player leaves the room: `gone` (it is gone), `follow` (it comes along, but stays behind if it is down) or `stay` (it stays and is still there when the player returns). In corridors `stay` follows too. | `gone`. |
 
@@ -244,6 +249,7 @@ An ally whose `control` is `self` and that has a `brain` acts after the player e
 | `round`, `site`, `boss`, `difficulty` | as for commanders | Round number, site, whether it is a boss room, difficulty. |
 | `step` | integer | How many times it has been asked this turn. Not the same as `steps` in `moves`. |
 | `later` | function | For network use, see below. |
+| `next_to` | function | Only asks about adjacency: pass `target` (a person dictionary or id) and `cell` (where it stands if left out), returns `ok`, by the same rule as [next_to](#next_to) below. Use it to pick where to walk. |
 
 `brain` has no `controlled` key.
 
@@ -284,6 +290,55 @@ Three things differ from commanders:
 - With no reply, this ally does nothing more this turn. The Long Night does not act for it.
 - When the player presses "skip waiting" once, the allies after it do not wait either.
 
+## Working out its own damage
+
+From interface version 10. **Trial**: names may still change. Set `on_hit` to a `Func<Row, Row>` and the ally decides how much HP each hit costs it.
+
+When it is called: after armor and temporary HP, right before HP is taken; also when it is healed. Damage forecasts call it too, and an answer for the same situation is remembered instead of asked again, so only compute in there. One shot from one gun is one call, with all pellets together. It is called for allies only, never for the hero. After one error the function is switched off and damage works as usual.
+
+It receives:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `who` | dictionary | The ally itself, same keys as `units` when commanding enemies; `hp` is its HP before this hit. |
+| `hero` | dictionary | The hero. |
+| `round` | int | Round number. |
+| `room` | dictionary | States you registered that are on the room. |
+| `hits` | `int[]` | The damage (or healing) it would take, one number per bullet; a shotgun gives one per pellet. |
+| `heal` | `bool` | Whether this is healing. |
+| `area` | `bool` | Whether it is area damage. |
+| `pellets` | `bool` | Whether these are pellets. |
+| `from` | `string` | Where it comes from: `gun`, `melee`, `blast`, `hole`, `mod`, `wound`. |
+| `by` | dictionary | The attacker. The key is absent when there is none. |
+
+Return a dictionary, or `null` for normal damage:
+
+| Key | Value | Omitted |
+|---|---|---|
+| `lose` | Total HP lost, an integer. When healing, write `gain` instead: HP added. | Required; without it this hit works as usual. |
+| `states` | What its states become: state name to variables, `null` removes one. Only states you registered for people. | Unchanged. |
+| `gone` | `true`: it leaves at once and does not count as downed. `"room"`: it leaves, and the item it was released with cannot be used again in this room, even after leaving and coming back; for an ally not released by an item this is the same as `true`. Ignored when healing. | It stays. |
+| `say` | A line added to the combat log, written like `head`. | None. |
+| `sound` | A sound name. | No sound. |
+
+Example: the robot dog loses at most 8 per bullet and pulls out when it would be left below 10 HP. To use it, add `{ "on_hit", new Func<Row, Row>(TakeHit) }` to its fields.
+
+```csharp
+        // The guide's on_hit starts here
+        // At most 8 damage per bullet; below 10 HP afterwards it pulls out
+        static Row TakeHit(Row ctx)
+        {
+            if ((bool)ctx["heal"]) return null;                  // healing works as usual
+            int lose = 0;
+            foreach (int hit in (int[])ctx["hits"]) lose += Math.Min(hit, 8);
+            var back = new Row { { "lose", lose } };
+            int left = (int)((Row)ctx["who"])["hp"] - lose;
+            if (left > 0 && left < 10) back["gone"] = true;      // leaves, not counted as downed
+            return back;
+        }
+        // The guide's on_hit ends here
+```
+
 ## Buttons
 
 A button appears in the command bar of whoever is being controlled, in the order of registration.
@@ -300,15 +355,16 @@ A wrong `name`, `who`, `state`, `items` or `pick` refuses the whole button. A wr
 | `desc` | Description: a localization key, or `[key, numbers...]`. May be a function, to fill in the current damage or range. The tooltip already starts with the name, cost and reach, and puts the reason on its own line when the button cannot be pressed, so leave those out. | No description. |
 | `icon` | Picture on the button. | The name is shown. |
 | `who` | Who has it: `hero`, `ally` (every ally), an ally's registered name, or a list. An ally of another mod is `"mod_id:name"`. | `hero`. |
-| `state` | Only while this state is on the person or the room, written like `state` for modifiers. | No state needed. |
+| `state` | Only while this state is on the person or the room, written like `state` for modifiers. Gun states are not accepted; to check a gun, read `guns` on the `hero` in `can`. | No state needed. |
 | `items` | Only while holding or slotting one of these item IDs. Slots only know what The Long Night itself accepts, and the backpack does not count. | No item needed. |
-| `pick` | What to pick after pressing: `none`, `unit` (a person), `near` (an empty adjacent tile), `cell` (a tile), `dir` (up, down, left or right), `dir8` (those plus the four diagonals), `thing` ([something on a tile](#buttons-on-things)). | `none`. |
+| `pick` | What to pick after pressing: `none`, `unit` (a person), `near` (an empty adjacent tile), `cell` (a tile), `dir` (up, down, left or right), `dir8` (those plus the four diagonals), `thing` ([something on a tile, a tile or a person](#buttons-on-things)). | `none`. |
 | `on` | With `pick` = `thing`: which kinds it applies to, one or a list, see below. | Required with `thing`. |
+| `at` | With `cell` in `on`: which tiles, a list of `{x, y}` or a function returning one. Interface version 9. | Required with `cell`. |
 | `others` | `true`: also shows on things other mods laid. | Only on your own. |
 | `group` | Group name, a localization key. Buttons of one mod with the same group [share one button](#grouping-and-placing-buttons). | A button of its own. |
 | `group_icon` | Picture of the group button; write it on the first button of the group. | A built-in lightning picture. |
 | `place` | `leave`: next to the Leave button at the bottom left. | With the gear skills. |
-| `side` | Who can be picked: `foe`, `ally`, `ours` (hero and allies) or `any`. | `foe`. |
+| `side` | (Also with `unit` in `on`.) Who can be picked: `foe`, `ally`, `ours` (hero and allies) or `any`. | `foe`. |
 | `range` | Farthest pick in tiles. May be a function. | Unlimited; with `pick` = `thing`, adjacent only (diagonals included). |
 | `sight` | `false`: people and tiles out of sight can be picked too. | Must be visible. |
 | `fallen` | `true`: the fallen can be picked too. | They cannot. |
@@ -318,7 +374,7 @@ A wrong `name`, `who`, `state`, `items` or `pick` refuses the whole button. A wr
 | `can` | Whether it can be pressed now, a function: `null` or `true` for yes, `false` for no, a localization key or `[key, numbers...]` for no with that reason. | Can be pressed. |
 | `cells` | Tiles to mark red while aiming, a function returning a list of `{x, y}`. Add `soft = true` to a tile to paint it light blue instead, for areas in reach. | None marked. |
 
-For fields that may be a function, and for `can` and `cells`, the function receives `actor` (whoever presses), `hero`, `controlled`, `target`, `cell`, `dir`, `round`, `room`, `ap`, `stamina` and `look`. Before anything is picked there is no `target`, `cell` or `dir`. It is asked once per situation and may only read.
+For fields that may be a function, and for `can` and `cells`, the function receives `actor` (whoever presses), `hero`, `controlled`, `target`, `cell`, `dir`, `round`, `room`, `ap`, `stamina` and `look`, and from interface version 10 also `trip_get` and `cash`. Before anything is picked there is no `target`, `cell` or `dir`. It is asked once per situation and may only read.
 
 ### Grouping and placing buttons
 
@@ -344,8 +400,29 @@ A button with `pick` = `thing` is not on the bar. It shows in the small menu nex
 | `box` | This mod's containers. The first menu entry is Search. |
 | `mine`, `cover` | The built-in [things on tiles](#things-on-tiles). |
 | Your ground kind names | Another mod's as `"modid:name"`. |
+| `cell` | The tiles written in `at`; walls and cover work too. Interface version 9. |
+| `unit` | A person, filtered by `side` (enemies by default); add `fallen` for those on the ground. Never the one pressing. Interface version 9. |
 
-In the function and in fields such as `can` and `ap`, `ctx["thing"]` is what was clicked: `kind`, `x`, `y`, plus `no`, `rounds`, `mine` for things on the ground. Turrets and allies have no such menu; clicking them switches control as before. Allies that act by themselves are not offered these buttons.
+In the function and in fields such as `can` and `ap`, `ctx["thing"]` is what was clicked: `kind`, `x`, `y`, plus `no`, `rounds`, `mine` for things on the ground, or `id` for a person (then `ctx["target"]` is that person). Allies that act by themselves are not offered these buttons.
+
+- An item that cannot be used is greyed out with the reason. Pointing at such a tile or person adds the button's name and description under the info box.
+- Whatever a click already did there comes first in the menu: "Search" for a crate, "Attack" for an enemy (and "Give" if they accept things), "Control" for an ally you can switch to, "Bandage" for someone bleeding. Clicking an already selected enemy still confirms the attack.
+- Closed doors, switches, shelves and alarms keep their own behaviour, even if `at` names them.
+- No menu while aiming, picking a tile or target, or while an animation plays.
+- Tiles and people with no button behave as before.
+
+A terminal in a wall, and a shot for a downed squadmate:
+
+```csharp
+var hack = new Row { { "name", "yourmod:terminal" }, { "pick", "thing" }, { "on", "cell" },
+    { "at", new[] { new Row { { "x", 8 }, { "y", 10 } }, new Row { { "x", 9 }, { "y", 10 } } } } };
+action("yourmod", "terminal", hack, ctx =>
+    ((Func<Row, Row>)ctx["sound"])(new Row { { "x", ((Row)ctx["cell"])["x"] }, { "y", ((Row)ctx["cell"])["y"] }, { "noise", 2 } }));          // ctx["cell"] is the clicked tile
+
+var patch = new Row { { "name", "yourmod:patch" }, { "pick", "thing" }, { "on", "unit" }, { "side", "ally" }, { "fallen", true } };
+action("yourmod", "patch", patch, ctx =>
+    ((Func<Row, Row>)ctx["heal"])(new Row { { "target", ctx["target"] }, { "amount", 20 } }));   // ctx["target"] is the clicked person
+```
 
 ```csharp
 // A "clear" button on your own gas
@@ -456,6 +533,18 @@ private static void Push(Row ctx)
 }
 ```
 
+### next_to
+
+Asks whether someone is adjacent, by the same rule as melee and a button whose `range` is 1: diagonals count, except when both tiles beside the corner are walls. It only asks and does nothing.
+
+| Argument | What to write | If left out |
+|---|---|---|
+| `target` | Adjacent to whom. | Whoever pressed the button; `who` in a moment function. |
+| `cell` | The tile to ask from. | Where `by` stands now. |
+| `by` | Whose adjacency to ask about: the player or an ally only (for an enemy, write `cell`); ignored when `cell` is written. | Whoever pressed the button; `who` in a moment function. |
+
+Returns `ok`. A button that walks up to someone and acts can use it to pick the tile to stand on.
+
 ## Call for support: strafing, bombing, air drop
 
 These three actions need interface version 7. All work in button functions and moment functions, and all are `Func<Row, Row>`. To have them happen only when the player presses a button, call them from a button function only.
@@ -516,6 +605,60 @@ Returns `ok`, which only means it was recorded. If not, `why` is `over`, `item` 
 - What does not fit on the ground is kept and added to Spoils when you leave the room.
 - At most 30 items are dropped each time you enter a room; the rest are not dropped.
 - A wrong item ID writes a line in the log and gives nothing. AP is not refunded.
+
+### carried and use_item
+
+`carried` lists what the hero carries and takes no arguments. It covers the backpack, pockets, both hands and the utility slots, including things in boxes inside the backpack. Locked boxes, the ground, worn armor, attachments fitted to guns and ally items placed in the room are left out. Functions in button rows such as `can` and `ap` can call it too. Interface version 9 and up.
+
+It returns `ok` and `items`, one dictionary per item or stack:
+
+| Key | What it is |
+|---|---|
+| `no` | The item's number. It stays the same when the item is moved, changes hands or is loaded from a save, so it tells two identical cards apart. |
+| `id` | Item ID. |
+| `count` | How many are in the stack. |
+| `uses` | Uses left: for the game's items with a use count, salve and rubbing alcohol, and rounds for ammo. -1 for items without uses. |
+| `where` | `left` or `right` hand, `utility`, `backpack` or `pocket` (also first aid vest slots and pockets added by other mods). |
+
+`use_item` uses up an item, or some of its uses. It first checks that the item is still there and that there is enough of it.
+
+| Argument | What to write | If omitted |
+|---|---|---|
+| `item` | The number, or an entry from `carried`. | Required. |
+| `count` | How many to use up. | 1. |
+| `uses` | How many uses or rounds to take. Write either this or `count`. | Goes by `count`. |
+
+Returns `ok`, `count` and `uses` (what is left of the stack). If nothing was taken, `why` is `item` (no longer carried), `few` (not enough, or a bad number), `uses` (the item has no uses), `holds` (something is inside and would be lost with it) or `over`.
+
+- If it takes nothing, call `refuse` to refund the action points. Use the item up first, then do the rest.
+- You can call it in previews as usual; nothing real is taken.
+- To take several of the same item, use [take_item](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#dialogs-money-and-items-trial).
+- Counts the mod keeps itself, such as bandages and ammo, go down with it. Using up a held item leaves that hand empty; using up a gun also uses up the rounds in its magazine.
+- Nothing is written to the battle log. Use `tell` if the player should see a line.
+- The game's hacked keycard counts charges per department. Those are not in `uses`; the card can only be used up whole.
+
+```csharp
+static void RegisterHub(Action<string, string, Row, Action<Row>> action)
+{
+    var row = new Row { { "name", "yourmod:start_hub" }, { "ap", 1 },
+        { "can", new Func<Row, object>(ctx => Module(ctx) == null ? "yourmod:need_module" : null) } };
+    action("yourmod", "start_hub", row, ctx =>
+    {
+        Row module = Module(ctx);
+        // nothing used up: refund and stop here
+        if (module == null || !(bool)((Func<Row, Row>)ctx["use_item"])(new Row { { "item", module["no"] } })["ok"]) { ((Func<Row, Row>)ctx["refuse"])(new Row()); return; }
+        ((Func<Row, Row>)ctx["heal"])(new Row { { "amount", 5 } });
+    });
+}
+
+// the first module carried, or null
+static Row Module(Row ctx)
+{
+    foreach (Row thing in (Row[])((Func<Row, Row>)ctx["carried"])(new Row())["items"])
+        if ((string)thing["id"] == "yourmod.module") return thing;
+    return null;
+}
+```
 
 ### Ask which tiles are covered
 
@@ -600,9 +743,10 @@ Register a kind of thing that stays on tiles (gas, traps, cover) with `register_
 | Column | What to write | If left out |
 |---|---|---|
 | `name` | Localization key, the name players see. Required. | The whole entry is rejected. |
-| `form` | `patch` an area on the floor; `item` an object on the floor; `cover` waist high, blocks the way and bullets but not sight. | `patch`. |
-| `picture` | Picture name, for items and cover. Your mod's pictures are searched first, then The Long Night's. | A small square. |
-| `color` | Colour of a patch, written like `#7FBF3F`. | Pale green. |
+| `form` | `patch` an area on the floor; `item` an object on the floor; `cover` waist high, blocks the way and bullets but not sight; `tall` (trial) taller than a person, blocks sight too. | `patch`. |
+| `picture` | Picture name. Your mod's pictures are searched first, then The Long Night's; `item:item ID` uses the picture of that item. A `patch` can have one too (trial): it is laid on the floor at its own size, 48 pixels to a tile; for patches that join up, add 47 pictures named with `_` and the sum of the neighbours: up 1, up right 2, right 4, down right 8, down 16, down left 32, left 64, up left 128, where a diagonal only counts when both tiles beside it are there. Trial: it can also be a list of names (`new[] { "scrap_a", "scrap_b" }`); one is picked by the tile position, the same one every time, and with four or more no two neighbouring tiles look alike. A list is never joined up. | A small square; a `patch` is only coloured. |
+| `color` | Colour of a patch, written like `#7FBF3F`. Not painted when a `patch` has only a `picture`. | Pale green. |
+| `bleed` | Trial. With `true`, whoever is hurt bleeds. | No bleeding. |
 | `side` | Who triggers it by walking in or standing there: `any`, `foe`, `ours`, `none`. | `any`. |
 | `once` | Gone after it triggers once. | It stays. |
 | `damage` | HP lost per trigger. | No damage. |
@@ -610,8 +754,12 @@ Register a kind of thing that stays on tiles (gas, traps, cover) with `register_
 | `radius` | 0 to 2. Blasts this many rings, worked out like `strike_blast`. | Only whoever stepped on it. |
 | `spare` | Who the blast leaves out: `hero`, `ours`. | Everyone is hit. |
 | `leave` | When you leave the room: `gone` it disappears; `stay` it is still there when you return. | `gone`. |
+| `avoid` | Trial, `patch` only. With `true`, enemies it would hurt walk around it and step in only when there is no other way. | Enemies ignore it and walk through. |
+| `width` | Trial, `cover` and `tall` only. How many tiles wide it is, 1 or 2, see [cover two tiles wide](#cover-two-tiles-wide). | 1. |
+| `sturdy` | Trial, `cover` only. With `true`, the enemy card that blasts cover away cannot remove it, same as crates. Use it for things that can be searched. | One blast removes it. |
+| `topple` | Trial, `tall` only. It can be pushed or shot over, see [things that topple](#things-that-topple). | It cannot topple. |
 | `enter` | Function: someone triggered it. | Not called. |
-| `gone` | Function: it is gone; `ctx` has `why`: `time`, `used`, `broken` or `lifted`. | Not called. |
+| `gone` | Function: it is gone; `ctx` has `why`: `time`, `used`, `broken`, `lifted` or `toppled`. | Not called. |
 
 The `ctx` of `enter` and `gone` has `cell`, `thing` (`no`, `kind`, `x`, `y`) and, for whoever stepped on it, `who`. It can use the same actions as a moment function.
 
@@ -622,12 +770,44 @@ Actions in button and moment functions:
 | `lay` | `kind`, `cell` or `cells`, optionally `rounds`, `damage`, `pain`, `radius`, `spare`, `look`, `leave` | `ok`, `things`, `why` | Puts it down. `rounds` is how many round ends until it goes, 1 to 99; without it, it stays. The later columns change this one only. |
 | `can_lay` | Same as `lay` | `ok`, `cells`, `why` | Only asks whether it fits; changes nothing. |
 | `lift` | `thing` (a number, or a dictionary with `no`) or `cell` | `ok`, `rounds`, `why` | Takes it away. Only things your mod laid. |
-| `ground` | Nothing | `ok`, `things` | What is on the floor now: `kind`, `no`, `x`, `y`, `rounds`, `mine`. |
+| `ground` | Nothing | `ok`, `things` | What is on the floor now: `kind`, `no`, `x`, `y`, `width`, `rounds`, `mine`. |
 
 - When it does not fit, `why` is `cell` (walls, doors, entrances and the like), `blocked` (cover would cut off a path or sit on a patrol route), `limit` (the room is full), `kind` (not registered) or `over` (the fight is over).
 - A tile holds at most one patch and one object. A new patch replaces the old one; a patch replaced or covered this way does not call `gone`.
-- A room holds at most 12 pieces of cover, 20 other objects and 60 tiles of patches.
+- A room holds at most 12 pieces of cover (`tall` counts too), 20 other objects and 60 tiles of patches.
 - Enemy commander functions also receive `ground`, in the same form as the `ground` action.
+- To have it there from the start, skip `lay` and write it in the `legend` of your site (trial), see [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md). It is still there when the player comes back. A patch that would hurt the hero is not laid on the tile the hero starts on.
+- Enemies on patrol or checking a noise walk in straight lines and ignore `avoid`. Anyone pushed or dragged into a patch still sets it off.
+
+### Cover two tiles wide
+
+Trial, needs interface version 10. With `width` set to 2 it takes two tiles side by side. It can only lie sideways:
+
+- It is one object. Pointing at either half highlights all of it, buttons work on and next to either half, and when it goes both tiles clear. A blast that covers both halves, or a `strike_line` that crosses both, counts once.
+- Hiding behind a half and bullets hitting a half work like cover one tile wide.
+- `cell` in `lay` is the left tile, and both tiles must be free. `x` and `y` in `things` and `ground` are the left tile too; `cells` from `can_lay` lists both.
+- In the `legend` of a site, write its character twice in a row for one piece, four times for two.
+- `picture` is stretched to two tiles, so draw it 96 pixels wide. Without a picture it looks like two pieces of cover side by side.
+- A room holds at most 12 pieces of cover, and a wide one counts as one. Things that topple can only be one tile wide.
+
+### Things that topple
+
+Trial: names may still change. Needs interface version 10. Columns of `topple`:
+
+| Column | Value | If left out |
+|---|---|---|
+| `cells` | Tiles it lands on, 1 to 3. | 2. |
+| `pain` | Pain added to anyone under it, 0 to 100. | 0. |
+| `stun` | Rounds anyone under it is stunned, 0 to 3. | 0. |
+| `ap` | AP to push it, 0 to 9. | 1. |
+| `hit` | Whether bullets and explosions knock it over. | `true`. |
+| `into` | What the tiles it lands on become: `cover`, or a name you registered. One piece per tile. | `cover`. |
+| `into_wide` | What it becomes when it falls sideways onto two free tiles: the name of something you registered with `width` 2. When it falls up or down, or one of the tiles is taken, `into` is used. | Always `into`. |
+
+- Stand above, below, left or right of it, click it and choose "Topple". With `hit`, anyone holding a gun can also choose "Shoot".
+- It falls away from whoever pushes or hits it. With a wall right behind, it cannot fall and stays up even when shot. A wall or anything standing stops it, so it lands on fewer tiles.
+- It lands on friend and foe alike. A tile with someone on it stays clear; only empty tiles change.
+- The whole room hears it, and pushing it counts as attacking.
 
 ### Example: release gas
 
@@ -671,6 +851,140 @@ public static void Register(Func<string, object> lookup)
     // hurts anyone who walks in, and again if they end the round there
     ground("yourmod", "gas", new Row { { "name", "yourmod:gas_name" }, { "form", "patch" }, { "color", "#7FBF3F" }, { "side", "any" }, { "damage", 10 } });
     action("yourmod", "gas", GasButton(), Gas);
+}
+```
+
+### Example: a stack that topples
+
+```csharp
+// a stack taller than a person
+static Row StackButton() { return new Row { { "name", "yourmod:stack" }, { "desc", "yourmod:stack_desc" }, { "who", "hero" }, { "pick", "cell" }, { "ap", 1 } }; }
+
+static void Stack(Row ctx)
+{
+    Row put = ((Func<Row, Row>)ctx["lay"])(new Row { { "kind", "stack" }, { "cell", ctx["cell"] } });
+    if (!(bool)put["ok"]) ((Func<Row, Row>)ctx["refuse"])(new Row());
+}
+
+public static void RegisterStack(Func<string, object> lookup)
+{
+    // topple needs interface version 10
+    var version = lookup("api_version") as Func<int>;
+    if (version == null || version() < 10) return;
+    var ground = lookup("register_ground") as Action<string, string, Row>;
+    var action = lookup("register_action") as Action<string, string, Row, Action<Row>>;
+    // a push or a shot topples it the other way: two tiles, 40 pain, stunned for one round
+    ground("yourmod", "stack", new Row { { "name", "yourmod:stack_name" }, { "form", "tall" }, { "topple", new Row { { "cells", 2 }, { "pain", 40 }, { "stun", 1 } } } });
+    action("yourmod", "stack", StackButton(), Stack);
+}
+```
+
+## Give rats new traits
+
+From interface version 10. Rats have three kinds of traits: rolled, filler and grown from food. The built-in ones are registered the same way, and yours are rolled, inherited and shown together with them.
+
+```csharp
+register_trait(string yourModId, string name, Dictionary<string, object> fields)
+```
+
+- **Rolled**: write `chance`. Rats that are found, trapped or born can roll it, and each parent that has it passes it on half of the time. For every 2 of these on the parents, the litter is one smaller.
+- **Filler**: write `filler` as well as `chance`. A separate group with its own roll, which does not make litters smaller.
+- **Grown from food**: write `food`. Two such meals in a row give the rat this trait. It is not inherited, and a rat has only one at a time.
+
+The name is stored on the rat, so do not change it after release. While your mod is off, the name stays on the rat but does nothing and is not shown. It works again when the mod is back.
+
+| Field | What to write | If left out |
+|---|---|---|
+| `name` | The name, a localization key. | Required. |
+| `tip` | One line in the tooltip: a localization key, or `[key, numbers...]`. May be a function; it receives `item`, the rat. | Required. |
+| `chance` | How common it is, 1 to 1000000, compared only with its own group. The built-in rolled traits add up to 100; the eight built-in fillers are 1 each. | Write exactly one of this and `food`. |
+| `filler` | `true`: it belongs to the filler group. | The rolled group. |
+| `food` | `protein`, `sweet`, `greasy`, or a `Func<object, bool>` that receives the food item and returns whether it counts. | Not grown from food. |
+| `food_order` | When one food fits several traits, the lowest number wins. The built-in greasy one is 1, sweet 2 and protein 3. | 0, ahead of those. |
+| `not_with` | Traits it cannot be combined with, one or a list. Another mod's as `"modid:name"`, a built-in one as `"nightrun:name"`. One side is enough. | None. |
+| `life_pct` | Lifespan change in percent, -90 to 1000. | 0. |
+| `grow_pct` | Extra growth per night in percent. May be a function; it receives `age` in days and `grams`. | 0. |
+| `litter` | Expected litter size, plus or minus, -10 to 20. Only the mother counts. | 0. |
+| `hunger_pct` | Hunger rate change in percent, -90 to 1000. | 0. |
+| `immunity_pct` | Immunity change in percent, -90 to 1000. | 0. |
+| `fertility_pct` | Fertility change in percent, -90 to 1000. | 0. |
+| `max_health_pct` | Max health change in percent, -90 to 1000. Its HP in battle changes with it. | 0. |
+| `likes` | What it eats first from the same grid, written like `food`. | Not picky. |
+| `clean` | `true`: leaves no droppings. | It does. |
+| `restless` | `true`: moves to another spot every night when left loose. | Only sometimes. |
+| `calls` | `true`: squeaks more when picked up or when the pack is released. | As usual. |
+| `night` | A function called each night after the rat has grown. It receives `item` (the rat), `age`, `grams` and `traits`, the names of all its traits. | Nothing. |
+| `weight_pct` | How much more or less this rat counts in bites and pins, in percent. May be a function; it receives `age`. | 0. |
+| `take_order` | While nobody is hurt, -1 is hit first and 1 is hit last. | 0. |
+| `pack` | A function called when the numbers of the pack are worked out, see below. Read only. | No change. |
+| `on_death` | A function called when rats with this trait die, see below. | Nothing. |
+
+`pack` receives `count` (living rats in the pack with this trait), `alive` (all living rats), `pct` (their share in percent) and `fresh` (whether this is the turn the pack was first released in this room). Return a table with only the keys you need, or `null` for no change:
+
+| Key | What it is |
+|---|---|
+| `damage` | Extra damage per bite, negative for less |
+| `bleed` | Extra chance in percent that a bite causes bleeding |
+| `turns` | Extra turns a pinned enemy needs to break free |
+| `cells` | Extra tiles per move |
+
+`on_death` is called after the attack that killed them is over, once even if several died. It receives `actor` (the pack), `dead` (how many died), `way` (`gun`, `melee`, `blast`, `hole`, `mod` or `wound`), `near` (whether the killer stands next to the pack) and `by` (the killer; missing if there is none). All [actions of moment functions](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#actions) work. It is also called for the blow that makes the whole pack hide or wipes it out: the pack has already left the board by then, `strike` still works, and adjacency is judged from the cell it stood on.
+
+In battle each trait is also a state on the pack, named after the trait, and its `count` is how many living rats have it. A button with `"nightrun:ratpack"` in `who` and the trait's name in `state` is there only while the pack has the trait. `trait_fields` lists all the fields.
+
+Example: `tough` lives shorter but takes more, bites harder when at least half the pack has it, and bites its killer one last time; `choco` grows from chocolate cat bars; and while a rat with `tough` is alive, the pack has one more button.
+
+```csharp
+// 3 more damage per bite when at least half the pack has it
+static Row Tough(Row ctx) { return (int)ctx["pct"] >= 50 ? new Row { { "damage", 3 } } : null; }
+
+// One last bite: the killer loses 5 health if they stand next to the pack
+static void LastBite(Row ctx)
+{
+    if (!(bool)ctx["near"]) return;
+    ((Func<Row, Row>)ctx["lose_hp"])(new Row { { "target", ((Row)ctx["by"])["id"] }, { "amount", 5 } });
+}
+
+static void Screech(Row ctx) { ((Func<Row, Row>)ctx["break_attack"])(new Row { { "target", ctx["target"] } }); }
+
+public static void Register(Func<string, object> lookup)
+{
+    var trait = lookup("register_trait") as Action<string, string, Row>;
+    var action = lookup("register_action") as Action<string, string, Row, Action<Row>>;
+    if (trait == null || action == null) return;
+
+    // Born with it, passed on to its young
+    trait("yourmod", "tough", new Row
+    {
+        { "name", "yourmod:tough" }, { "tip", "yourmod:tough_tip" }, { "chance", 10 },
+        { "life_pct", -20 }, { "max_health_pct", 20 },
+        { "pack", new Func<Row, Row>(Tough) }, { "on_death", new Action<Row>(LastBite) },
+    });
+
+    // Grown from two chocolate cat bars in a row
+    trait("yourmod", "choco", new Row
+    {
+        { "name", "yourmod:choco" }, { "tip", "yourmod:choco_tip" },
+        { "food", new Func<object, bool>(item => ((GameItem)item).identifier == "cat_bar") },
+        { "grow_pct", 50 }, { "hunger_pct", 20 },
+    });
+
+    // A button the pack has only while a rat with tough is alive
+    var row = new Row { { "name", "yourmod:screech" }, { "desc", "yourmod:screech_desc" }, { "who", "nightrun:ratpack" }, { "state", "tough" }, { "pick", "unit" }, { "range", 1 }, { "ap", 1 } };
+    action("yourmod", "screech", row, Screech);
+}
+```
+
+Mods that create rats themselves read traits with `traits_of` and write them with `set_traits`. `set_traits` replaces the whole set and takes full names:
+
+```csharp
+public static void MakeTough(GameItem rat)
+{
+    var read = ModHelper.Lookup<Func<GameItem, string[]>>("nightrun", "traits_of");
+    var write = ModHelper.Lookup<Action<GameItem, string[]>>("nightrun", "set_traits");
+    if (read == null || write == null) return;
+    write(rat, new[] { "yourmod:tough", "nightrun:clean" });
+    Debug.Log("[yourmod] " + string.Join(", ", read(rat)));
 }
 ```
 

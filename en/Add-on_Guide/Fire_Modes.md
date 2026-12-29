@@ -308,7 +308,7 @@ The fire function receives a dictionary. Wrap it with `new FireContext(raw)`. It
 | `Aim` | dictionary | What the player picked: `id` is the number of the person, `x` and `y` the tile. You can pass it to `Shoot` as it is |
 | `Line` | dictionary | Only in `ground` modes: the two ends of the line, `from` and `to`. `null` in other modes |
 | `Shooter` | dictionary | Who is firing: `id`, `ours` (on the player's side or not), `x`, `y` |
-| `Gun` | dictionary | The gun: `id` item ID, `hand` which hand, `mode` which mode, `loaded` rounds in the magazine, `rounds` rounds per shot, `shape` same as `Shape` |
+| `Gun` | dictionary | The gun: `id` item ID, `hand` which hand, `mode` which mode, `loaded` rounds in the magazine, `rounds` rounds per shot, `shape` same as `Shape`. From interface version 9 also `no`, the number of this very gun, and `states`, your states on it, see [dictionary of a gun](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#dictionary-of-a-gun); enemy guns have neither |
 | `Shape` | `string` | How the gun fires: `bullets` single bullets, `pellets` pellets, `barrels` a multi-barrel shotgun, `shell` a grenade, `under` an underbarrel grenade |
 | `Preview` | `bool` | Whether this is a trial run |
 
@@ -489,6 +489,7 @@ The Long Night writes the reason to `%USERPROFILE%\AppData\LocalLow\Questing Goo
 | `[登记模式] 模式：真打调的动作和预告时不一样…` (the real shot differs from the trial run) | The same situation led to different actions | Do not use `Random` or decide by numbers you kept |
 | `[登记模式] 模式：status 不认识 XX…` (unknown state) | The state name is misspelled or not registered | Use only `stun`, `bleed` and states you registered |
 | `[登记模式] 模式：函数返回以后又用它的 ctx，不做` (ctx used after the function returned) | You kept `x` and used it after the action | Use it only inside the fire function |
+| `[登记模式] 模式：在只管答话的函数里用外面的 ctx 改局面，不做` (outer ctx used inside an answer-only function) | While firing, you called an action on `x` inside `when`, a modifier or another function that only returns an answer | Move the action back into the fire function |
 
 Nothing in the log, but something is off:
 

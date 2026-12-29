@@ -271,6 +271,41 @@ The number of shots comes from firepower. `shots_base` is the number at firepowe
 
 For example, a rifle with firepower 90 fires 3: 1 base shot plus 2 from firepower. With `{ "shots_base", 3 }` it fires 5; with `{ "shot_cap", 2 }` it fires 2.
 
+### Pierce to the people behind
+
+Interface version 9 and up. After hitting someone, the bullet flies on and can hit the people behind them on the same line:
+
+```csharp
+gun("yourmod.lance", new Row
+{
+    { "source", "yourmod" },
+    { "pierce", new Row
+        {
+            { "people", 3 },             // Up to 3 people behind, 0 is no limit
+            { "cells", 2 },              // Each within 2 tiles of the last
+            { "hit_loss", 10 },          // Hit chance -10 per person
+            { "damage_pct", 70 },        // Damage x70% per person
+        } },
+});
+```
+
+With 50 damage per round and a 90% hit chance, once the person in front is hit, the ones behind work out like this, each only if the one before was hit:
+
+| Person behind | Hit chance | Damage |
+|---|---|---|
+| 1 | 80% | 35 |
+| 2 | 70% | 24.5 |
+| 3 | 60% | 17 |
+
+- **Everyone is worked out separately**: hit, dodge, armor and damage. Damage goes 100, 70, 49, 34 percent, before armor.
+- **It stops on a miss**; nobody further back is checked. Walls and closed doors stop it too.
+- **One round per shot**. In a burst, each shot pierces on its own.
+- **With piercing ammo in a Utility slot too**, the better value of each field counts; nothing is added up: more people, more tiles, less hit loss, higher damage. Piercing ammo is 1 person, 3 tiles, hit -20 and 100% damage, and the people behind cannot dodge, which also carries over.
+- **Enemies holding your gun pierce too**, with the same people, cells, hit and damage numbers you wrote. Their own allies can be hit as well. Piercing ammo in a Utility slot only affects the player's guns.
+- Not for shotguns and grenade launchers.
+
+The pierce line in the hit preview shows the likeliest person and the chance; the others are in the list of people who may be hit, 3 at most. The tooltip and the Gun Stats panel show how many people the gun pierces. Point at an enemy holding the gun and their info box lists everyone behind the target who may be hit, with the chance. You do not write any of that.
+
 ## Make a gun that runs on energy cells
 
 The energy cell in the gun is the magazine, and reloading swaps the cell. All four vanilla energy cells work.
@@ -335,6 +370,57 @@ The shots in a cell are its energy divided by the energy per shot, rounded down:
 | Disposable Battery `energy_credit_dis` | 1000 | 200 shots | 83 shots (12 each) |
 
 Enemies have no cells, so they never carry a gun that runs on them. These guns also leave no casings.
+
+## Change the picture in hand to match the gun
+
+An empty magazine, a different fire mode or a state on the gun can each show a different picture of the gun in your hand. Works from the release after The Long Night 0.3.9 (API version 9).
+
+It changes the picture drawn in your character's hand, including the preview in the appearance window. The backpack icon and the cells the gun takes do not change.
+
+**Step 1**: draw a picture and put it in your mod's `Textures/Items/`, for example `rifle_empty.png`. Make it the same size as the item's own picture, with the gun in the same place. Fitted attachments are drawn on top at their usual positions.
+
+**Step 2**: write `look` in `register_gun` and give it a function.
+
+```csharp
+gun("yourmod.rifle", new Row
+{
+    { "source", "yourmod" },
+    { "look", (Func<Row, string>)Look },
+});
+```
+
+The Long Night calls it when it draws this gun, and it returns a picture name:
+
+```csharp
+private static string Look(Row x)
+{
+    var states = (Row)x["states"];
+    if (states.ContainsKey("overload")) return "rifle_overload";       // Your overload state is on the gun
+    if ((int)x["loaded"] == 0) return "rifle_empty";                   // Empty
+    if ((string)x["mode"] == "yourmod.tap") return "rifle_tap";        // Switched to your own fire mode
+    return null;                                                       // The item's own picture
+}
+```
+
+**Step 3**: build, restart the game, take the gun into a room and empty the magazine. If the gun in hand changes to the new picture, it worked.
+
+What the function gets:
+
+| Key | Type | What it is |
+|---|---|---|
+| `id` | String | Item ID |
+| `no` | Integer | The number of this one gun. Two guns of the same model have different numbers, the same one `fired` gives |
+| `loaded` | Integer | Rounds left in the magazine. For a gun on energy cells, the shots its cell still has |
+| `mode` | String | The fire mode now selected, such as `Single`, `Burst` or `yourmod.tap` |
+| `states` | Dictionary | The states your mod put on this gun: state name to its variables. See [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md) |
+
+The name you return:
+
+- `"rifle_empty"` is a picture in your mod. For a picture from another mod, write the full `"ModID:name"`.
+- Return `null` or an empty string for the item's own picture.
+- If the picture is missing or the function throws, the item's own picture is drawn and one line goes to the log.
+
+The function only returns a name. It is called many times, so change nothing in it.
 
 ## Let enemies carry your gun
 
@@ -748,6 +834,7 @@ register_gun(string itemId, Dictionary<string, object> fields)
 | `one_hand` | Bool | Depends on tag and class | true is one-handed, false is two-handed. On guns 7 tiles or longer, true still means two-handed, except for pistols |
 | `damage_pct` | Integer 0 to 10000 | 100 | Percentage of damage per round. Applies to each pellet of a shotgun and to the blast of a grenade launcher |
 | `damage_pct_shells` | Bool | true | Whether `damage_pct` also applies to 12 gauge slugs and point-blank shots. Write it in the same call as `damage_pct` |
+| `pierce` | Dictionary, see [below](#reference-pierce) | Does not pierce | Hits go through to the people behind, see [Pierce to the people behind](#pierce-to-the-people-behind). Not for shotguns or grenade launchers. Interface version 9 |
 | `overflow_pct` | Integer 0 to 10000 | Sniper rifle 4, SMG 0, others 1 | Extra damage percentage for each point of hit chance past 100% |
 | `overflow_unaimed` | Bool | true for sniper rifles, false for others | Whether hit chance past 100% counts without aiming |
 | `suppresses` | Bool | false for pistols, true for others | Whether enemies hit or grazed by a burst are suppressed and move fewer tiles next turn. true does nothing on a gun without Single |
@@ -775,6 +862,12 @@ If a mode you wrote has `ap` in its definition, it uses that and ignores `shot_a
 | `cell_per_shot` | Integer 1 to 10000 | 12, or 10 with an Energy Cell (Mk. II) | Energy used per shot |
 | `care_pct` | Integer 0 to 10000 | 100 | Percentage of the condition lost by firing. 0 loses none, 200 loses twice as much |
 
+### Picture in hand
+
+| Field | Type | If left out | What it does |
+|---|---|---|---|
+| `look` | `Func<Row, string>` | The item's own picture | Changes the picture drawn in hand to match this one gun, see [Change the picture in hand to match the gun](#change-the-picture-in-hand-to-match-the-gun) |
+
 ### Enemies
 
 | Field | Type | If left out | What it does |
@@ -784,6 +877,19 @@ If a mode you wrote has `ap` in its definition, it uses that and ignores `shot_a
 | `name_key` | String | The item's own name | What the gun is called in enemy hands: a key in your own localization table |
 
 The Long Night sets some numbers of Lin's `testgun` and `lin_l9` itself: `magazine` does nothing on either, and `damage_pct` does nothing on `testgun` in 10mm.
+
+## Reference: pierce
+
+`pierce` is a `Dictionary<string, object>`. All fields are integers and all are optional. An empty dictionary works like piercing ammo in a Utility slot, except that the people behind can dodge.
+
+| Field | Type | If omitted | What it does |
+|---|---|---|---|
+| `people` | Integer 0 to 99 | 1 | Most people behind it can reach. 0 is no limit |
+| `cells` | Integer 1 to 99 | 3 | How many tiles it flies on from the last person |
+| `hit_loss` | Integer 0 to 100 | 20 | Hit chance lost per person, in points |
+| `damage_pct` | Integer 0 to 10000 | 100 | Damage is multiplied by this percent once more per person |
+
+`cells` and `hit_loss` follow The Long Night's settings when omitted.
 
 ## Reference: pool_base
 
@@ -878,6 +984,8 @@ When registering:
 | `[登记枪] 枪 的 suppresses：modes 里没有 Single，不能选单发的枪不算主动压制，这一栏不起作用` (no Single in modes, so this field does nothing) | A gun without Single cannot suppress | Add `Single` to `modes` or remove `suppresses` |
 | `[登记枪] 枪 的 gun_class：12 号口径一律霰弹枪、榴弹发射器不分类别，不收` (12 gauge is always a shotgun, grenade launchers have no class, refused) | These two calibers cannot change class | Remove `gun_class` or change the caliber |
 | `[登记枪] 枪 的 shots_base：霰弹枪、榴弹发射器一次一枪，不收` (they fire once per use, refused) | They only fire once per use | Remove `shots_base` |
+| `[登记枪] 枪 的 pierce：霰弹枪、榴弹发射器不收` (not for shotguns and grenade launchers) | These guns do not pierce | Remove `pierce` |
+| `[登记枪] 枪 的 pierce：给的是 …，没有 XX 这一项，不看它` (no such field, ignored) | A wrong field name inside `pierce` | See [Reference: pierce](#reference-pierce) |
 | `[登记枪] 枪 的 栏：别的模组 盖掉了 yourmod 登的` (another mod overrode yours) | Another mod wrote the same field and its value is used | Not an error. If both of you need it, talk to that author |
 | `[登记枪] 枪 登记了，物品目录里没认出这把枪（没有这件物品，或者它没有原版的枪那几个标签）` (registered, but no such gun was recognized) | The item ID is wrong or the gun is incomplete | Check [How The Long Night recognizes your guns and ammo](#how-the-long-night-recognizes-your-guns-and-ammo) |
 
@@ -892,6 +1000,14 @@ When letting enemies carry the gun:
 | `[登记枪] 枪 登了底子，物品目录里没有这件，敌人不拿它` (has pool_base but no such item, enemies do not carry it) | There is no item with the ID you registered | Make the ID in `dir.Add` and here the same |
 | `[登记枪] 枪：登成了敌人打不出的样子，敌人手里照长夜自己的造` (enemies could not fire it, so they use The Long Night's own version) | You changed a vanilla gun that some enemies always carry so that it runs on cells or does no damage | Nothing to fix. Enemies keep the original |
 | `[登记枪] 枪 的 name_key：字表里没有 XX，写物品自己的名字` (key not found, the item's own name is used) | The key is not in your localization table | Add it to `Localization/zh.csv` and `en.csv` |
+
+When changing pictures with `look`:
+
+| Log line | Why | What to do |
+|---|---|---|
+| `[登记枪] 枪 的 look：给的是 …，要 Func<Dictionary<string, object>, string>` (that function type is required) | What you wrote is not such a function | Write it as above, with `(Func<Row, string>)` in front |
+| `[登记] yourmod 的 枪 的 look：出错，画原来的图：…` (the function failed, the original picture is drawn) | Your function threw an exception; its name follows | Usually a wrong key name or a cast to the wrong type |
+| `[外观] 枪 的图没缩成：拿不到图（yourmod:XX），画原来的图` (picture not found, the original is drawn) | There is no such picture | Check that the file name in `Textures/Items/` matches |
 
 When using `register_with_config`:
 

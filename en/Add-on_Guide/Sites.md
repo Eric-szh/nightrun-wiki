@@ -44,6 +44,7 @@ static Row Depot()
         { "loot_text", "yourmod:depot_loot" },
         { "story", "yourmod:depot_story" },
         { "picture", "yourmod:depot_card" },  // Textures/Items/depot_card.png
+        { "ambience", "yourmod:hum" },        // Sounds/hum.ogg
         { "tier", 0 },
         { "people", "scavengers" },
 ```
@@ -312,7 +313,7 @@ private static Row MapWithShortcut()
 
 On the first visit, the way to the core room goes through the clear room and the rest room. After beating it once, the player can go there straight from the side branch.
 
-A map with a shortcut must have a core room. Every station must be reachable by normal links alone, so the link from station 0 to the side branch cannot be left out.
+A map with a shortcut must have a core room, or `shortcut_after` set to `"boss"` and a Gauntlet. Every station must be reachable by normal links alone, so the link from station 0 to the side branch cannot be left out.
 
 ### Add a Gauntlet
 
@@ -511,6 +512,350 @@ private static void CountTrips(Row ctx)
 
 Register it on `trip_end`. Numbers stored with `trip_set` are gone when the trip ends. To keep one, save it with the vanilla `SetModDataInt`.
 
+## Keeping numbers in buttons and moments
+
+`trip_get` and `trip_set` also work in button functions (`register_action`) and moment functions (`register_moment`). They read and write the same numbers as site functions. Interface version 9. This button works once per trip:
+
+```csharp
+// Call out: once per trip
+static void Radio(Row ctx)
+{
+    if ((int)Do(ctx, "trip_get", new Row { { "name", "yourmod.radio" } })["value"] == 1) { Do(ctx, "refuse", new Row()); return; }
+    Do(ctx, "trip_set", new Row { { "name", "yourmod.radio" }, { "value", 1 } });
+    Do(ctx, "play", new Row { { "sound", "radio" } });   // use the name of a sound in your mod
+}
+```
+
+All mods share these numbers within a trip, so start names with your mod id. Numbers written in previews and scouting are not kept.
+
+## Zones, stations without a fight, and rules per room (trial)
+
+From interface version 10. **Trial**: field and action names may still change, so check the [version table](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Versions_and_Requests.md#interface-version) before you release.
+
+### Give some rooms their own rules
+
+`zones` splits the map, and `zone` on each station says which one it belongs to. Fields you leave out keep the usual rules.
+
+```csharp
+private static Row SquareMap(Row site)
+{
+    site["zones"] = new[]
+    {
+        new Row { { "id", "square" }, { "name", "yourmod:zone_square" }, { "color", "#529A97" }, { "spotted", false }, { "crowd", false }, { "alarm", false }, { "needs", false }, { "headscarf_anytime", true } },   // The square is a public place
+        new Row { { "id", "inside" }, { "name", "yourmod:zone_inside" }, { "color", "#C87145" } },              // Inside: the usual rules
+    };
+    return new Row
+    {
+        { "id", "square" },
+        { "entry_exit", true },                      // You can leave the way you came in
+        { "stations", new[]
+            {
+                new Row { { "col", 1 }, { "row", 1 }, { "kind", "trade" }, { "danger", 1 }, { "rooms", "market" }, { "zone", "square" }, { "never_blocks", true } },
+                new Row { { "col", 2 }, { "row", 1 }, { "kind", "fetch" }, { "danger", 3 }, { "rooms", "store" }, { "zone", "inside" }, { "name", "yourmod:room_store" }, { "vault", true } },   // No core room; the best loot is here
+                new Row { { "col", 1 }, { "row", 2 }, { "kind", "stop" }, { "zone", "square" } },   // A station without a fight
+            }
+        },
+        { "entries", new[] { new[] { 0, 1 } } },
+        { "exits", new[] { new Row { { "col", 3 }, { "row", 1 }, { "goods", "parts" } } } },
+        { "links", new[]
+            {
+                new Row { { "a", "E0" }, { "b", 0 } },
+                new Row { { "a", 0 }, { "b", 1 } },
+                new Row { { "a", 0 }, { "b", 2 } },
+                new Row { { "a", "X0" }, { "b", 1 } },
+            }
+        },
+    };
+}
+```
+
+- **`name` and `color` on a zone**: the name is written on the route map. Lines inside the zone and the title bars of its cards use the colour, and lines between two zones are grey. A zone without a colour does not count as one: its lines to another zone use that zone's colour. Drawn as usual if no zone has one.
+- **`loot` on a zone**: containers in this zone draw from it. It is written like the site's `loot`, with only `common`, `good`, `hot` and `jackpot`. Tier odds, items per container and junk come from the site, and so do exit goods and job rewards.
+- **`name` on a station**: the title of its card, instead of the kind of room. On a core or Gauntlet room it also replaces that label.
+- **`never_blocks`**: after the first visit the player can walk on without completing the room. It does not count toward the rooms completed and does not unlock extracting at any time.
+- **`vault`**: on a map without a core room, this marks the room that holds the guaranteed loot.
+- **`shortcut_after`**: with `"boss"`, beating the Gauntlet opens the shortcuts, and no core room is needed.
+- **`headscarf_anytime`**: putting it on in front of people turns those waiting to trade or challenging the player hostile. If someone in that room has already seen the player, they still count as recognized there.
+- **A map without a core room** never counts as beaten, unless `shortcut_after` is `"boss"`.
+
+### Add a station without a fight
+
+Set `kind` to `stop` and leave out `rooms` and `danger`. When the player gets there, The Long Night calls your function registered on `arrive`.
+
+```csharp
+// Registered on depart: the station is missing on half of the trips
+private static void MaybeAway(Row ctx)
+{
+    if ((bool)Do(ctx, "roll", new Row { { "chance", 500 } })["yes"]) Do(ctx, "absent", new Row { { "room", 2 } });
+}
+
+// Registered on arrive: take on a job and show a line in the right column
+private static void TakeJob(Row ctx)
+{
+    if ((bool)ctx["preview"]) return;
+    if ((int)Do(ctx, "trip_get", new Row { { "name", "yourmod.job" } })["value"] != 0) return;   // Already taken
+    Do(ctx, "trip_set", new Row { { "name", "yourmod.job" }, { "value", 1 } });
+    Do(ctx, "trip_set", new Row { { "name", "yourmod.pass" }, { "value", 1 } });   // People inside let you pass once
+    Do(ctx, "route_note", new Row { { "name", "job" }, { "text", "yourmod:depot_job" } });
+    Do(ctx, "complete", null);
+}
+
+// Registered on room_done: room 1 completed, job done, line removed
+private static void JobDone(Row ctx)
+{
+    if ((bool)ctx["preview"] || (int)((Row)ctx["room"])["id"] != 1) return;
+    if ((int)Do(ctx, "trip_get", new Row { { "name", "yourmod.job" } })["value"] != 1) return;
+    Do(ctx, "trip_set", new Row { { "name", "yourmod.job" }, { "value", 2 } });
+    Do(ctx, "route_note", new Row { { "name", "job" } });
+}
+```
+
+Without `complete` the station is not completed. `arrive` is called on every visit, before and after completing it. `text` in `route_note` is a localization key, and `{0}` in it becomes `n`. For dialogs, money and giving items, see [Dialogs, money and items](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#dialogs-money-and-items-trial).
+
+### Change the rules of one room
+
+These go in `room_setup` and only affect that room.
+
+```csharp
+// Registered on room_setup: with the job, the first person to see you lets you pass
+private static void KnownFace(Row ctx)
+{
+    if ((int)((Row)ctx["room"])["id"] != 1) return;
+    Do(ctx, "no_challenge", null);                   // Hostile on sight, no challenge first
+    Do(ctx, "let_go", new Row { { "name", "yourmod.pass" } });   // As many times as the number in yourmod.pass
+    Do(ctx, "people", new Row { { "n", -1 } });      // One person fewer
+    Do(ctx, "notice", new Row { { "n", 1 } });       // Everyone notices from 1 tile farther
+    Do(ctx, "send_home", new Row { { "item", "furnace" } });   // A furnace that stays put; complete the room and it is sent to the store on extraction
+}
+```
+
+- **`let_go`**: each time someone lets you pass, that number goes down by 1. They leave you alone, but you count as spotted on this trip. It does not work while a headscarf is worn.
+- **`people`** is settled on the first visit. Leaving and coming back does not change it.
+- **`not_theft`**: opening containers here is not theft, whatever `private` in the layout says.
+- **`send_home`** puts an item in this room, just like the layout field. You decide which room gets it: for example, roll once on departure, keep the result with `trip_set`, then check `room["id"]`.
+
+### Place a locked box
+
+A box you have to take apart to open. Clicking it opens a panel where the player removes screws, wires and batteries one by one. A mistake is noisy and destroys some of the items.
+
+```csharp
+// Register it with the site, before register_site
+private static void RegisterCrate(Func<string, object> lookup)
+{
+    var box = lookup("register_locked_box") as Action<string, string, Row>;
+    if (box == null) return;                         // The Long Night is older than API version 10
+    box("yourmod", "crate", new Row
+    {
+        { "name", "yourmod:crate" },
+        { "layers", new[]
+            {
+                new Row { { "steps", new[] { 5, 7 } }, { "goods", new Row { { "any", 2 } } } },   // Outer layer: 2 items at ordinary odds
+                new Row { { "steps", new[] { 5, 7 } }, { "goods", new Row { { "good", 1 }, { "hot", 1 } } } },   // Inner layer: 1 good and 1 hot item
+            }
+        },
+        { "on_take", (Action<Row>)TookFromCrate },
+    });
+}
+
+// L in a layout is this box
+private static Row CrateLegend() { return new Row { { "L", "yourmod:crate" } }; }
+
+// Registered on room_setup: hired by the owner, you may open the one in room 2; other containers there are still theft
+private static void HiredToOpen(Row ctx)
+{
+    if ((int)((Row)ctx["room"])["id"] != 2 || (int)Do(ctx, "trip_get", new Row { { "name", "yourmod.job" } })["value"] != 1) return;
+    Do(ctx, "locked_box", new Row { { "kind", "yourmod:crate" }, { "not_theft", true } });
+}
+
+// Called for each item taken out
+private static void TookFromCrate(Row ctx)
+{
+    if ((bool)((Row)ctx["box"])["not_theft"]) Do(ctx, "trip_set", new Row { { "name", "yourmod.kept" }, { "value", 1 } });   // Remember it and settle up in trip_end
+}
+```
+
+- **Placing it**: put it in the `legend` of the site, or place it on a tile with the `locked_box` action in `room_setup`. It does not count as a `C` or `M` in the layout; those work as before.
+- **Opening it**: the player has to stand next to it, and opening the panel costs no AP. The outer layer is an access panel held by screws. The innermost one is a red lock; while it has power, nothing connected to it may be touched. The parts are placed at random for each box, and every panel can be solved.
+- **`layers`**: with 1 layer there is only the panel with the red lock. With 2, the outer one opens first; the player takes its items and decides whether to go on.
+- **Mistakes and prying**: they destroy items in the current layer only, rounded up. A crowbar needs no other tool, but every try is noisy and may fail.
+- **The number of steps left** is not shown anywhere in the game. Do not give it away in your own text either.
+- **Half-finished work** stays as it is when the player closes the panel, or leaves the room and comes back. If the turn ends because the player ran out of AP, the panel reopens on their next turn, unless they were spotted, challenged, attacked or approached in between.
+- **Theft** depends on the room. To allow just this box, use `not_theft` in `locked_box`.
+- **Items** are rolled from the loot table of the room, the same `loot` as in [Reference: site fields](#reference-site-fields). Use `items` for things that are always there.
+
+**Fields of a locked box**
+
+| Field | What to write |
+|---|---|
+| `name` | (required) Name, a localization key; also the title of the panel window |
+| `layers` | (required) Layers of locks from outside in, 1 or 2, one dictionary each: steps is [fewest, most] steps, 2 to 10; goods says how many items it rolls when opened: any uses the odds of an ordinary container, common, good, hot and jackpot take that tier, all from the room's loot table; items is a list of item ids that are always there. goods and items can both be left out. With two layers the outer one is an access panel held by screws, without power; the innermost is the red lock wired to a battery |
+| `picture` | Picture of the box: one name, looked up the same way as picture in register_ground; the built-in red chest by default |
+| `steps_per_ap` | Steps you get for 1 AP, 1 to 6, default 2. Unused ones are lost at the end of the turn |
+| `screwdriver` | Item you need for screws and for the red lock, default screwdriver; "" for none |
+| `wire_cutter` | Item you need for wires, default wire_cutter; "" for none |
+| `wrong_ruin` | Percent of this layer's items destroyed by a mistake, rounded up, default 50 |
+| `pry_ruin` | Percent of this layer's items destroyed by prying it open, rounded up, default 50 |
+| `pry_ap` | AP for one try with a crowbar, 1 to 9, default 2 |
+| `pry_chance` | Percent chance that one try opens it, default 50; 0 means it cannot be pried |
+| `noise` | Tiles a mistake or a try with the crowbar can be heard, 0 to 20, default 6: like prying a lock, people who have not noticed you raise the alertness bar; 0 is silent |
+| `on_step` | Called after each part comes off; part in ctx says which: screw, wire, battery, lock or cover |
+| `on_open` | Called after a layer opens; how in ctx is clean, wrong (sprung by a mistake) or pry |
+| `on_wrong` | Called after a mistake, before on_open |
+| `on_pry` | Called after each try with the crowbar; opened in ctx says whether it worked |
+| `on_take` | Called when one of its items is taken out, including when it is stacked onto one you carry, and again if it is put back and taken once more. item in ctx is the item id. This function only gets look, trip_get, trip_set, route_note, get_state, set_state, drop_state and tell |
+
+### Let a station show a registered event
+
+An event is registered on its own and is not tied to a site. A `stop` station with `events` draws one of them on departure. Your events can also appear at sites from The Long Night or other mods, as long as they have such a station.
+
+```csharp
+// Register it along with your site; a station with { "kind", "stop" }, { "events", true } can draw it
+private static void RegisterEvents()
+{
+    var add = ModHelper.Lookup<Action<string, Row>>("nightrun", "register_event");
+    if (add == null) return;   // The Long Night is too old
+    add("yourmod.lost_porter", new Row
+    {
+        { "source", "yourmod" },
+        { "sites", new[] { "yourmod.depot" } },   // Leave out to allow every site
+        { "weight", 2 },
+        { "when", (Func<Row, bool>)(ctx => (int)ctx["day"] >= 3) },
+        { "still", (Func<Row, bool>)(ctx => Unseen(ctx) >= 0) },   // If every room has been entered, the next event takes its place
+        { "who", "yourmod:porter_name" },
+        { "lines", new[] { "yourmod:porter_line" } },
+        { "choices", new[]
+            {
+                new Row
+                {
+                    { "text", "yourmod:porter_cut_power" }, { "pays", "yourmod:porter_cut_power_note" },
+                    { "can", (Func<Row, string>)(ctx => (bool)ctx["spotted"] ? "yourmod:porter_scared" : null) },   // Greyed out with a reason once spotted
+                    { "act", (Action<Row>)(ctx => Do(ctx, "dark", new Row { { "room", Unseen(ctx) } })) },
+                },
+                new Row { { "text", "yourmod:porter_pass" } },   // Does nothing
+            }
+        },
+    });
+}
+
+// The first room with a fight that has not been entered; -1 if there is none
+private static int Unseen(Row ctx)
+{
+    foreach (Row room in (Row[])ctx["rooms"])
+        if (!(bool)room["entered"] && (string)room["kind"] != "stop" && (string)room["kind"] != "rest") return (int)room["id"];
+    return -1;
+}
+```
+
+- **How they are drawn**: on departure, events whose `when` holds are put in order by `weight`. Each station gets one, with no repeats on a trip. Scouting shows the same result as the real trip.
+- **No event at all**: the station is missing on that trip. If other places can only be reached through it, it stays and completes on arrival. To make the station itself rare, keep using `absent` in `depart`.
+- **On arrival**: `still` is asked first. If it does not hold, the next event in order takes its place. If none hold, the station counts as completed.
+- **After a choice**: `act` is called once and the station is completed. A "Leave" is always added at the end; it does not count as a choice, and the same event is there next time. For how dialogs work and what a choice can do, see [Dialogs, money and items](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#dialogs-money-and-items-trial).
+- **`when`, `still` and `can` only answer questions**: their ctx has the values plus `roll`, `pick`, `trip_get` and `log`. Asking again at the same station gives the same rolls.
+- **Changing other rooms**: in `act` and `arrive`, call `dark`, `people` and the like with an extra `room`. Only rooms with a fight that have not been entered can be changed, and it takes effect on entering.
+- **A station with `events` does not call `arrive`**.
+- **On the route map**: until the player gets there, the card shows only "?" and its lines are dashed purple. A `name` on the station appears after that.
+
+### Put someone to talk to in a room
+
+A person is registered on their own and belongs to a group. A station with a room has `people`: how many of which group come. Every layout it uses has `people_at`: where that group stands. Who comes is drawn on departure. Clicking a person opens a dialog.
+
+```csharp
+// Register along with your site; the station has { "people", new Row { { "vendor", 1 } } } and the layout has { "people_at", new Row { { "vendor", new[] { new[] { 4, 1 } } } } }
+private static void RegisterPeople()
+{
+    var add = ModHelper.Lookup<Action<string, Row>>("nightrun", "register_person");
+    if (add == null) return;   // The Long Night is too old
+    add("yourmod.mechanic", new Row
+    {
+        { "source", "yourmod" }, { "group", "vendor" },
+        { "sites", new[] { "yourmod.depot" } },
+        { "name", "yourmod:mechanic_name" }, { "look", "maleScav1" }, { "piece", "yourmod:mechanic" },   // Textures/Items/mechanic.png
+        { "enemy", "scavenger" },   // Fights like a scavenger
+        { "weight", 3 },
+        { "hello", new[] { "yourmod:mechanic_hello", "yourmod:mechanic_story" } },   // One page each
+        { "again", "yourmod:mechanic_again" },
+        { "refuse", (Func<Row, object>)(ctx => (int)((Row)ctx["standing"])["lower"] < 0 ? "yourmod:mechanic_refuse" : null) },   // Refuses while standing with the lower deck is negative
+        { "trade", new Row   // The "Trade" button opens a counter
+            {
+                { "lines", "yourmod:mechanic_shop" }, { "goods", new object[] { "wire", new Row { { "tier", "good" } } } },
+                { "sell", 120 }, { "buy", 70 }, { "budget", 200 },
+            }
+        },
+        { "options", new[]
+            {
+                new Row
+                {
+                    { "text", "yourmod:mechanic_patch" }, { "pays", "yourmod:mechanic_patch_price" },
+                    { "can", (Func<Row, string>)(ctx => (int)Do(ctx, "cash", null)["value"] >= 30 ? null : "yourmod:mechanic_poor") },   // Greyed out with a reason when short of money
+                    { "act", (Action<Row>)(ctx => { if ((bool)Do(ctx, "pay", new Row { { "amount", 30 } })["ok"]) Do(ctx, "give_item", new Row { { "item", "wire" } }); }) },
+                },
+            }
+        },
+    });
+}
+```
+
+- **How they are drawn**: on departure, everyone whose `sites` and `when` fit is considered. Those with `always` take their places first, then others are drawn by `weight` up to the number on the station. One person is in only one place per trip. If nobody fits, the room simply has no one. Scouting shows the same result as the real trip.
+- **More of them on this trip**: call `set_people` in `depart`.
+- **Clicking**: a left click starts the talk. It costs no AP, but the person must be in sight. A right click opens the small menu, where the player can attack.
+- **`hello` and `again`**: the first click on a trip says `hello`, later clicks say `again`. When these are functions, they can also call actions such as `route_note`.
+- **`trade` and `swap`**: these open the counter from the shop, see [Counters](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#counters-trial) for the format. The name of the stall, the name and the portrait default to the person's own. A function is called on every click, and `null` means no button: use it for better goods at higher standing, or for no business on this trip. `swap` works `times` times per trip, then the button is greyed out.
+- **Buttons**: same format as `choices` in `register_event`, and `can` is asked again on every click. "Trade" and "Swap" come first, and a "Leave" is always added at the end. For how dialogs work and what a choice can do, see [Dialogs, money and items](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#dialogs-money-and-items-trial).
+- **The ctx of these functions**: the same as for a button (see [What a button function can use](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#what-a-button-function-can-use)), with the person as `target`, plus three values: `first` (first talk on this trip; always false in `act`), `standing` (standings on departure) and `day`.
+- **If attacked**: every neutral person in the room turns hostile and fights as the `enemy` you chose. They stay hostile for the rest of the trip, even if you leave the room and come back, with no more talk or trade.
+- **When your mod is off**: the person does not appear and takes no place.
+
+### Let a person give jobs
+
+A job is registered on its own and names who gives it. That person comes from `register_person` in the section above. Who has a job to offer is drawn on departure. The dialog with that person then has one more button.
+
+```csharp
+// Register along with the person above
+private static void RegisterJobs()
+{
+    var add = ModHelper.Lookup<Action<string, Row>>("nightrun", "register_job");
+    if (add == null) return;   // The Long Night is too old
+    // Clear two rooms, then go back to him for the money
+    add("yourmod.clear_rooms", new Row
+    {
+        { "source", "yourmod" }, { "who", "yourmod.mechanic" },
+        { "name", "yourmod:clear_name" }, { "line", "yourmod:clear_line" },   // {0} is the progress, {1} the goal
+        { "lines", new Row { { "offer", "yourmod:clear_offer" }, { "busy", "yourmod:clear_busy" }, { "ready", "yourmod:clear_ready" } } },
+        { "goal", 2 }, { "pay", "yourmod:clear_pay" },
+        { "reward", (Action<Row>)(ctx =>
+            {
+                Do(ctx, "earn", new Row { { "amount", 200 } });
+                Do(ctx, "add_rep", new Row { { "faction", "lower" }, { "n", 2 }, { "name", "yourmod:depot_thanks" } });
+            })
+        },
+    });
+    // Wants two coils of wire
+    add("yourmod.bring_wire", new Row
+    {
+        { "source", "yourmod" }, { "who", "yourmod.mechanic" },
+        { "name", "yourmod:wire_name" }, { "line", "yourmod:wire_line" },
+        { "lines", new Row { { "offer", "yourmod:wire_offer" }, { "busy", "yourmod:wire_busy" } } },
+        { "wants", new Row { { "wants", new object[] { new Row { { "item", "wire" }, { "count", 2 } } } } } },
+        { "reward", (Action<Row>)(ctx => Do(ctx, "earn", new Row { { "amount", 90 } })) },
+    });
+}
+
+// Registered on room_done; does nothing while the job is not taken
+private static void CountRoom(Row ctx) { Do(ctx, "job_step", new Row { { "id", "yourmod.clear_rooms" } }); }
+```
+
+- **The list**: accepted jobs stay across trips with no time limit, also after going down or pulling out. They are saved together with the player's money: quit without saving and both go back.
+- **At most 3 at a time**: all jobs in the game count together. When full, "Accept" is greyed out. Jobs with `slot` set to `false` do not count.
+- **Who offers tonight**: from the people present who have a job, as many as `jobs` on the site says, or all of them if left out. A person with several jobs offers one, drawn by `weight`. While the player holds a normal job of theirs, they offer no other. `extra` jobs are on top of this and are offered whenever the person is there and `when` fits. To change the number for one trip, call `set_jobs` in `depart`.
+- **Progress**: you decide what counts, and call `job_step` once each time. It does nothing while the job is not taken or already done, so there is no need to check first. Site functions, button functions and [battle moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md) can all call it, except `hurt`.
+- **Jobs that want goods**: write `wants` and leave out `goal` and `job_step`. "Hand in" opens the counter from the shop, with the format of `open_handover` in [Counters](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#counters-trial). Handing the goods over completes the job.
+- **Handing in**: go back to the person and choose "Hand in". With `hand_in` set to `now`, the job is handed in the moment it is done, and `reward` gets the `ctx` of that moment. A job that is only completed in `trip_end` is not handed in on the spot; the player goes back to the person. How many jobs a person takes back per trip is `jobs_a_trip` on that person.
+- **`reward`**: called once when handed in. Give items, money and standing there. Its `ctx` also has `job`, the same dictionary as `job_info` returns, and `job_end`, which keeps a word on how it ended. Handing in shows a receipt window by itself (with `hand_in` set to `now`, the person first says the `ready` lines in a dialog) with the job name and whatever `reward` gave (items and money); anything else, such as standing, goes in `job_end(lines = [...])` (text keys, or `[key, number…]`). `pay` is only the text on the button and gives nothing by itself.
+- **`taken` and `dropped`**: called once when the job is accepted or given up. Lend and take back a tool there. Giving up has no penalty.
+- **Numbers kept with a job**: `job_keep` stores whole numbers, and `keep` from `job_info` reads them. They are gone once the job is handed in or given up.
+- **The person remembers**: `hello`, `options` and the other functions of a person have `jobs` in their `ctx`: `total` jobs handed in to this person, `last` the id of the latest, `last_end` the word it ended with, `times` how often each was handed in, and `any` whether there is a job to talk about right now (offered tonight, or one of theirs already taken); use it to pick a greeting that does not hint at a job when there is none.
+- **When your mod is off, or the person is not registered**: its jobs are not shown and take no slot. They stay on the list and go on when it is back.
+
 ## Drawing a route map
 
 - **Columns and rows**: both count from 0, up to 20. Stations, entries and exits cannot share a spot.
@@ -534,12 +879,12 @@ a---+       a           a-+         a
 |---|---|
 | `normal` | Always open |
 | `rubble` | A cave-in. The first time through, the player chooses: force through and maybe get hurt, or clear it with a tool that may break |
-| `shortcut` | The Maintenance Shaft. Open for good after this map's core room has been beaten |
+| `shortcut` | The Maintenance Shaft. Open for good after this map's core room has been beaten, or see `shortcut_after` |
 
-- **Each exit has exactly one link.** The player can leave from it when standing in the room it links to, once that room is completed. Leaving this way adds goods of the class in `goods`; how many is the first number in `per_box`.
+- **Each exit has exactly one link.** The player can leave from it when standing in the room it links to, once that room is completed (or visited, with `never_blocks`). Leaving this way adds goods of the class in `goods`; how many is the first number in `per_box`.
 - **Each entry has at least one link.** If you write several, one is drawn on departure. A player who has scouted the site chooses.
 
-The five kinds of room, and when each counts as completed:
+The six kinds of station, and when each counts as completed:
 
 | `kind` | Name in the game | Completed when | The layout needs |
 |---|---|---|---|
@@ -548,6 +893,7 @@ The five kinds of room, and when each counts as completed:
 | `sneak` | Sneak | The player reaches the `E` on the other side | An `E` |
 | `trade` | Trade | Everyone waiting to trade has been given something, or is down | People waiting to trade, `w` |
 | `rest` | Rest | On entering. Restores some health, and fills food and water | No layout; leave out `rooms` |
+| `stop` | A station without a fight | Your `arrive` function calls `complete` | No layout; leave out `rooms` |
 
 ## Drawing a layout
 
@@ -566,6 +912,7 @@ row 4   ......#...
 
 - **Everything must be reachable**: from `P`, the player must be able to walk to every floor tile and next to every container. Doors count as passable, locked ones too.
 - **Patrols**: each entry in `patrols` has four numbers: start column, start row, end column, end row. Someone must stand at the start, and the end cannot be a wall.
+- **An item that stays put**: `send_home` is an item id. The item is on the ground on the first visit, and the player cannot pick it up or open it. Complete the room and it is sent to the store on extraction. It is lost if the room is not completed, the player goes down, or they give up. It is not drawn on the board.
 - **Rat holes**: `o` is a hole, and `holes` is how many rats are still inside. Without an `o`, `holes` does nothing.
 - **Several layouts in a group**: one is drawn with equal chances on departure. Several stations can use the same group.
 
@@ -613,7 +960,7 @@ What the table does not make clear:
 - Upper and lower case mean different things for `s` and `S`, `r` and `R`, `b` and `B`, `h` and `H`, `i` and `I`. `S` cannot be used.
 - To place your own enemies, or if you run out of characters, give the site a `legend`, see [Enemies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#placing-him-in-a-room).
 
-## The three moments
+## The five moments
 
 A moment is a point at which The Long Night calls your function. You name it when you call `register_site_moment`.
 
@@ -621,17 +968,19 @@ A moment is a point at which The Long Night calls your function. You name it whe
 |---|---|---|
 | `depart` | On departure, right after the map and layouts are drawn | Decide what this trip is like and store a few numbers |
 | `room_setup` | Before every room entry, except rest rooms. Leaving and coming back calls it again, with `first` set to false | Change the room using the stored numbers |
+| `arrive` | When the player reaches a station without a fight, every time | Do something there and mark it completed |
+| `room_done` | When a room is completed for the first time and the player walks out; the fight is over by then. Not called for rest rooms, `stop` stations or rooms with `never_blocks` | Track progress of a job |
 | `trip_end` | When a trip ends, after standing has been worked out. Walking out, going down and giving up all count | Change standing, write your own save data |
 
 `depart` and `room_setup` are also called at other times. `preview` is true then, and it is not a real trip:
 
 | When | How often |
 |---|---|
-| The dry run at registration | 24 times per route map for `depart`, and 24 times per room for `room_setup`, rest rooms excepted |
+| The dry run at registration | 24 times per route map for `depart`, and 24 times per room for `room_setup`, rest rooms excepted; `arrive` and `room_done` likewise, 24 times per station |
 | The site is scouted and selected on the objective board | Once each, and again whenever something like challenges or vigilance changes |
 | Departing for a scouted site | One extra run for the route map, besides the real one |
 
-So do not open windows, write save data or hand out items in these two. If you have to, check `(bool)ctx["preview"]` first and skip when it is true. `trip_end` is called once per trip and never ahead of time.
+So do not open windows, write save data or hand out items in these functions. If you have to, check `(bool)ctx["preview"]` first and skip when it is true. `trip_end` is called once per trip and never ahead of time.
 
 - **Storing numbers**: all functions of a site can read what `trip_set` stored. For example, `depart` stores `guarded` and `room_setup` reads it.
 - **Changing values in `ctx` does nothing.** They are copies. Only the actions change the game.
@@ -709,19 +1058,22 @@ To list these fields from code, use `site_fields`. It returns field name → des
 | `story` | Required: The paragraph under the name, a localization key |
 | `tier` | Required: Danger tier, 0 to 3 |
 | `people` | Required: Who reinforcements and extra people are: scavengers, thieves, cartel or mercs; or one enemy (the name of one of The Long Night's enemies, the same names like takes when you register an enemy, or the id of an enemy you registered), or a list of enemies picked at random, repeat one to make it more likely; not rats or boss-room-only enemies |
-| `legend` | Legend: one character in your layouts to an enemy (the name of one of The Long Night's enemies, the same names like takes when you register an enemy, or the id of an enemy you registered). Any character works; if it clashes with the character list, yours wins in this site. Leave out to use only the character list |
+| `legend` | Legend: one character in your layouts to an enemy (the name of one of The Long Night's enemies, the same names like takes when you register an enemy, or the id of an enemy you registered), or to something on the ground (mine, cover, or "mod_id:name" from register_ground; there from the start, and still there when you come back), or to a locked box ("mod_id:name" from register_locked_box). Any character works; if it clashes with the character list, yours wins in this site. Leave out to use only the character list |
 | `maps` | Required: One or more route maps |
+| `zones` | Splits the map into zones with their own rules, one dictionary each; the whole map is one zone if left out |
 | `rooms` | Required: Room groups: group name to its layouts |
 | `loot` | Required: Loot |
+| `was` | The id this site used to have (if your mod was renamed): alert level, chosen challenges, clear records, shortcuts and the schedule saved under it carry over (who and what you scouted is rolled again). Once shipped, keep it |
 | `source_name` | Mod name to show, defaults to your mod's own name |
 | `picture` | Card picture as "mod_id:picture", from Textures/Items in your mod; a plain block if left out |
 | `deck` | Which deck it is drawn on: lower (default) or upper |
 | `sweep` | true = sweep (criminals and pests), false = infiltration (default) |
 | `owner` | Which faction owns the goods: lower, upper, security, black_market, revolution; none if left out |
 | `look` | Art set: common (default), den (different cover and containers) or cartel (different floor, walls, cover and containers) |
-| `ambience` | Name of a vanilla ambience track, none if left out |
+| `ambience` | Ambience: a vanilla name, or "mod_id:sound" (a file in your mod's Sounds folder); none if left out |
 | `alarm_pct` | Percent of eligible rooms with an alarm, default 0; at most 100 |
 | `ground_junk` | Pieces of junk on the floor, default 0; at most 50 |
+| `jobs` | How many people offer a job (register_job) tonight, 0 to 50, drawn from those present who have one; all of them if left out |
 | `boss` | Boss room settings; if present, some station must have boss = true |
 
 - **`tier`** is the number of skulls on the card. It does not make enemies stronger. At 1 or more, the trip uses up food and water. At 0, it only does after the player has been to the Thieves' Den.
@@ -729,8 +1081,38 @@ To list these fields from code, use `site_fields`. It returns field name → des
 - **`people`** also takes the name of an enemy, or a list of names, see [Enemies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#placing-him-in-a-room).
 - **`sweep`** only changes whether the card says "Clear-Out" or "Infiltration".
 - **`owner`**: taking goods from a `private` room counts as stealing from this faction and costs standing with it.
-- **`ambience`** can be `dumping_ground`, `commissary` or `dr_jackson` (the inventor).
+- **`ambience`** is the background sound played while you are at the site; going home brings the shop's back. It takes two kinds of value:
+  - One of the three vanilla tracks: `dumping_ground`, `commissary` or `dr_jackson` (the inventor).
+  - A sound from your own mod: write `"yourmod:hum"` (mod id, colon, file name without extension) and put the file in your mod's `Sounds/` folder. Use ogg or wav (mp3 leaves a small gap at the loop point). It loops for as long as you stay, so make it join end to start; 1 to 5 minutes is a good length, shorter ones audibly repeat. It follows the game's background volume setting; keep it quiet, around -35 to -45 dB RMS like the vanilla tracks.
+  - If the name is wrong or the file is missing, the sound stays as it was, and the log has an `[环境音]` line with the site and the name you wrote.
 - **`deck`**: one page of the objective board holds four sites on the lower deck and one on the upper deck. The rest go to the next page.
+
+**One zone in `zones`**
+
+| Field | What to write |
+|---|---|
+| `id` | Required: Name of the zone, used by zone on a station; unique within the site |
+| `name` | Name written on the route map, a localization key; none if left out. Needs color as well |
+| `color` | Colour of the zone on the route map, written like #529A97: used for lines inside the zone and the title bars of its cards; lines between two zones are grey. Drawn as usual if left out |
+| `tiles` | Floor and wall set for rooms in the zone, given as the start of the picture names: depot looks for depot_floor000 to depot_floor311 (one tile each; the digits are variant 0-3, left/right, top/bottom), depot_wall_top0-3 (144x144) and depot_wall_front0-3 (144x66). Your mod's pictures first, then the ones in The Long Night; the common set fills in anything missing |
+| `loot` | This zone's own loot table for containers, a dictionary; the site's loot if left out. Tier odds, items per container and junk come from the site, and so do exit goods and job rewards |
+| `spotted` | Whether being spotted, seen or recognized here counts for the trip, default true |
+| `deaths` | Whether deaths here count as deaths on the trip, default true |
+| `crowd` | Whether difficulty, challenges and tonight's events add people or gear here, default true |
+| `lookout` | Whether the Lookout challenge applies here, default true |
+| `alarm` | Whether rooms here can have an alarm; if false, an alarm raised elsewhere does not add people here either. Default true |
+| `headscarf_wear` | Whether witnesses here wear down the headscarf, default true |
+| `headscarf_anytime` | Whether the headscarf can be taken off and put on at any time, even with people around, default false |
+| `needs` | Whether each round here costs food, default true; entering a room and walking there still do |
+
+**`loot` of one zone**
+
+| Field | What to write |
+|---|---|
+| `common` | Required: Common tier: item id to weight; weights in one tier add up to at most 20000, same for the tiers below |
+| `good` | Required: Good tier |
+| `hot` | Required: Hot tier |
+| `jackpot` | Required: Jackpot tier |
 
 **One map in `maps`**
 
@@ -741,6 +1123,9 @@ To list these fields from code, use `site_fields`. It returns field name → des
 | `links` | Required: Links, one dictionary each |
 | `entries` | Required: Entry positions: a list of [column, row], 1 to 10; column and row at most 20 |
 | `exits` | Required: Exits, one dictionary each |
+| `specials` | How many of the stations with special are special each trip; default 1 |
+| `entry_exit` | You can also extract through the entry you came in by, default false (the other entries always work as exits) |
+| `shortcut_after` | Which room opens the shortcuts once beaten: core (default) or boss |
 
 **One station in `stations`**
 
@@ -748,10 +1133,18 @@ To list these fields from code, use `site_fields`. It returns field name → des
 |---|---|
 | `col` | Required: Column on the map, from 0, at most 20 |
 | `row` | Required: Row on the map, from 0, at most 20 |
-| `kind` | Required: clear, fetch, rest, sneak or trade |
-| `danger` | Danger, 1 to 4; only shown to the player on the route map, it does not change enemies; required except for rest |
-| `rooms` | Which room group to draw the layout from; required except for rest |
-| `core` | Core room: holds the guaranteed target container and uses the core-room alarm reinforcements; default false |
+| `kind` | Required: clear, fetch, rest, sneak, trade, or stop (no fight: your arrive function runs when you get there) |
+| `danger` | Danger, 1 to 4; only shown to the player on the route map, it does not change enemies; required except for rest and stop |
+| `rooms` | Which room group to draw the layout from; required except for rest and stop. A list of groups draws one of them each trip first |
+| `special` | Room group for the special room: among the stations that have it, a few (specials on the map) use this group each trip, the others use rooms |
+| `core` | Core room: holds the guaranteed target container (unless a station has vault) and uses the core-room alarm reinforcements; default false |
+| `vault` | The most valuable room: the guaranteed items and the larger target container go here, and extra people are placed here first; its layouts need a target container M. At most one per map; the core room if left out |
+| `zone` | Which zone it belongs to: an id from zones; required on every station if the site has zones |
+| `name` | Name of the station, the title of its card on the route map, a localization key; the kind of room if left out. A station with events shows only a question mark until the player gets there |
+| `card_text` | The line under the name on the card, a localization key, e.g. "Trade · Jobs"; replaces the kind icon and the danger skulls. Default: icon and skulls |
+| `never_blocks` | Never blocks the way: after the first visit you can walk on and use the exit in front of it without completing it; it never counts as a completed room. Default false |
+| `events` | Only on stop: this station shows one event registered with register_event instead of calling your arrive function; if there is none, the station is missing on that trip, or stays and completes on arrival if other places need it to be reachable. Default false |
+| `people` | People registered with register_person who stand in this room: group name to how many, 0 to 10; those with always come on top. Drawn from the ones who can come to this site, nobody if there are none. Only on stations with a room, whose layouts need people_at |
 | `side` | Side branch, default false |
 | `boss` | Boss room, default false; at most one per map, must be clear, always a side branch |
 
@@ -765,7 +1158,7 @@ To list these fields from code, use `site_fields`. It returns field name → des
 |---|---|
 | `a` | Required: One end: a station number from 0, or "E0" for an entry, "X1" for an exit |
 | `b` | Required: The other end, same format |
-| `kind` | normal (default), rubble, or shortcut (opens after the core room is beaten); links to an entry or exit must be normal |
+| `kind` | normal (default), rubble, or shortcut (opens after the core room is beaten, or see shortcut_after); links to an entry or exit must be normal |
 | `path` | How the line bends from a to b: hv (default), vh, hvh, vhv |
 | `mid` | Where the middle part of hvh or vhv runs, in half tiles: 5 means column (row) 2.5; default 0 |
 
@@ -785,6 +1178,10 @@ To list these fields from code, use `site_fields`. It returns field name → des
 | `private` | Someone's home: opening containers counts as theft, default false; reputation only drops if board has an owner |
 | `holes` | Rats still waiting in the holes, default 0; at most 50. Only matters if the layout has a hole (o) |
 | `patrols` | Patrols: a list of [x1, y1, x2, y2]; someone must stand at the start |
+| `guard_at` | Trial. The cell that enemies with guard watch over: [x, y]; defaults to the middle of where the pack stands |
+| `people_at` | Where registered people stand: group name to a list of [x, y], filled in order; extra people do not fit. Each must be empty floor, and all of them together must not block the way |
+| `extras` | Who reinforcements and extra people in this room are, overriding the site's people: one enemy or a list of enemies |
+| `send_home` | Put one item in the room that cannot be picked up or opened, an item id; complete the room and it is sent to the store on extraction |
 
 **`loot`**
 
@@ -794,7 +1191,7 @@ To list these fields from code, use `site_fields`. It returns field name → des
 | `good` | Required: Good tier |
 | `hot` | Required: Hot tier |
 | `jackpot` | Required: Jackpot tier |
-| `junk` | Junk, default none |
+| `junk` | Junk, default none; zones with their own loot share it |
 | `junk_pct` | Percent chance of junk, taken out of the common tier's odds and never larger than them; default 0. Needs junk as well |
 | `tier_basis` | Odds of the four tiers, four numbers adding up to 10000, default 6000, 3000, 900, 100 |
 | `per_box` | Items per container, per target container, per target container in the core room, default 3, 4, 4; each at most 50 |
@@ -841,12 +1238,101 @@ register_site_moment(string source, string name, string siteId, string moment, D
 | `source` | Your mod ID |
 | `name` | A name for this function, used in the log |
 | `siteId` | The site ID; it must be your own site |
-| `moment` | `"depart"`, `"room_setup"` or `"trip_end"` |
+| `moment` | `"depart"`, `"room_setup"`, `"arrive"`, `"room_done"` or `"trip_end"` |
 | `options` | Nothing to set at present; pass `null` |
 | `act` | The function; it receives a `ctx` |
 
 - **Registering twice**: for the same site, moment and name, the last one counts.
 - **Order**: a function can be registered before its site. If the site is rejected, so is the function.
+
+## Reference: register_event
+
+`register_event(id, fields)`, type `Action<string, Dictionary<string, object>>`. `id` is `"your mod id.name"`. `event_fields` returns the two tables below.
+
+**Fields of an event**
+
+| Field | What to write |
+|---|---|
+| `source` | Required: Your mod id, exactly as in manifest.xml |
+| `sites` | Which sites it can appear at, a list of site ids, from The Long Night or any mod; every site with event stations if left out |
+| `weight` | How common it is, 1 to 1000, default 1; weighed against the other events at the site |
+| `when` | A Func<Dictionary<string, object>, bool>: asked once on departure, whether it can appear on this trip; gets the same values as depart. Always possible if left out |
+| `still` | A Func<Dictionary<string, object>, bool>: asked when the player gets there, whether it still holds, otherwise the next event takes its place; gets the same values as arrive. Always holds if left out |
+| `look` | The portrait: an image of your mod, or the name of a base game customer portrait such as maleScav1 |
+| `who` | Name of the speaker, a localization key |
+| `lines` | Required: What is said, a list of localization keys, one page each |
+| `choices` | Required: The choices, one dictionary each, 1 to 5; a "Leave" is always added at the end |
+
+**One choice in `choices`**
+
+| Field | What to write |
+|---|---|
+| `text` | Required: The text on the button, a localization key; with numbers, new object[] { key, number } |
+| `pays` | The reward or cost, shown after the button text; none if left out |
+| `can` | False, the reason it cannot be chosen (a localization key), or a Func<Dictionary<string, object>, string> asked when the player gets there: return the reason, or null if it can be chosen. Always available if left out |
+| `act` | An Action<Dictionary<string, object>>: called once when chosen, can do everything arrive can. Nothing happens if left out |
+
+## Reference: register_person
+
+`register_person(id, fields)`, type `Action<string, Dictionary<string, object>>`, trial. `id` is `"your mod id.name"` and must differ from the ids of your enemies. `person_fields` returns the two tables below.
+
+**Fields of a person**
+
+| Field | What to write |
+|---|---|
+| `source` | Required: Your mod id, exactly as in manifest.xml |
+| `group` | Required: Which group: people on a station and people_at in a layout find people by group name |
+| `name` | Required: Name, a localization key |
+| `enemy` | Required: Which enemy he fights as: an enemy name of The Long Night (as in like when registering an enemy, not rats) or an enemy id you registered yourself. He is always neutral, whatever that enemy's attitude |
+| `hello` | Required: What he says the first time you click him on a trip: a localization key, [key, numbers...], a list of them, or a Func<Dictionary<string, object>, object> returning one |
+| `again` | What he says when clicked again on the same trip, same format; hello if left out |
+| `refuse` | A Func<Dictionary<string, object>, object>: return a line (same format as hello) and he only says that, with no buttons; null as usual |
+| `trade` | Trade with him: a dictionary with the parameters of open_trade (name, who and look default to his own), plus text (words on the button, Trade if left out); or a Func<Dictionary<string, object>, object> called on every click that returns one, null for no button |
+| `swap` | Swap goods with him: same as trade, with the parameters of open_handover, plus times (how many swaps per trip, default 1); the button says Swap without text |
+| `options` | Buttons in the dialog, one dictionary each, at most 5, same format as choices in register_event |
+| `look` | The portrait: an image of your mod, or the name of a base game customer portrait such as maleScav1 |
+| `piece` | Battle picture as "mod_id:picture", from Textures/Items in your mod; looks like enemy if left out |
+| `sites` | Which sites he can come to, a list of site ids; every site if left out |
+| `jobs_a_trip` | How many jobs can be handed in to him per trip, 1 to 10, default 1; after that he offers no more on this trip |
+| `weight` | How common he is, 1 to 1000, default 1; weighed against others of the group |
+| `always` | true: he is always there when his group comes, on top of the number on the station; default false |
+| `when` | A Func<Dictionary<string, object>, bool>: asked once on departure, whether he can come on this trip; gets the same values as depart. Always if left out |
+
+**One button in `options`**
+
+| Field | What to write |
+|---|---|
+| `text` | Required: The text on the button, a localization key; with numbers, new object[] { key, number } |
+| `pays` | The reward or cost, shown after the button text; none if left out |
+| `can` | False, the reason it cannot be chosen (a localization key), or a Func<Dictionary<string, object>, string> asked when the player gets there: return the reason, or null if it can be chosen. Always available if left out |
+| `act` | An Action<Dictionary<string, object>>: called once when chosen, can do everything arrive can. Nothing happens if left out |
+
+## Reference: register_job
+
+`register_job(id, fields)`, type `Action<string, Dictionary<string, object>>`, trial. `id` is `"your mod id.name"`. Do not change it after release: the player's list goes by it. `job_fields` returns the table below.
+
+The Long Night draws a bubble over the person by itself: "!" when there is a job to accept, "?" when it can be handed in, a grey "?" while it is unfinished. When `wants` is written directly as a dictionary with items and counts, it counts as ready only once the player carries enough; when it is a function or asks for a value, it counts as ready as soon as it is accepted.
+
+**Fields of a job**
+
+| Field | What to write |
+|---|---|
+| `source` | Required: Your mod id, exactly as in manifest.xml |
+| `who` | Required: Who gives it: ids of people registered with register_person, one or a list; one who is present is picked |
+| `name` | Required: What the job is called, a localization key: the words on the button in the dialog |
+| `lines` | Required: What is said, a dictionary: offer when asking you, busy while unfinished, ready when handing in, each a localization key or a list of them; no ready needed with wants |
+| `line` | Required: The line in the route map's right column, a localization key; {0} is the progress, {1} the goal |
+| `reward` | Required: An Action<Dictionary<string, object>>: called once when handed in, and gives the reward. Can do what other functions can at that point, plus job (same as job_info) and job_end(word, lines): word keeps a note on how it ended for hello to read later; lines are extra lines on the hand-in receipt (items and money are listed by itself) |
+| `pay` | The reward shown on the accept and hand-in buttons, a localization key or [key, numbers...]; none if left out |
+| `goal` | How many times it has to be done, 1 to 100, default 1; call the job_step action each time |
+| `wants` | For jobs that want goods: a dictionary with the parameters of open_handover (who, look and lines default to his), or a Func<Dictionary<string, object>, object> returning one. No goal or job_step then; handing the goods over completes it |
+| `hand_in` | How it is handed in: back to go back to him (default), now for right when it is done |
+| `weight` | How common it is, 1 to 1000, default 1; weighed against other jobs of the same person |
+| `when` | A Func<Dictionary<string, object>, bool>: asked once on departure, whether it can be offered on this trip; gets the same values as depart. Always if left out |
+| `slot` | Whether it takes a slot, default true; there are 3 in the whole game |
+| `extra` | true: offered on top of tonight's number whenever the person is there and it fits; default false |
+| `taken` | An Action<Dictionary<string, object>>: called once when accepted, for example to lend a tool |
+| `dropped` | An Action<Dictionary<string, object>>: called once when given up, for example to take the tool back |
 
 ## Reference: ctx
 
@@ -855,7 +1341,7 @@ Cast each value to the type in this table:
 | Type | Which |
 |---|---|
 | `string` | `site`, `moment`, `difficulty`, `way` |
-| `bool` | `preview`, `boss_cleared`, `first` |
+| `bool` | `preview`, `boss_cleared`, `first`, `spotted`, `masked` |
 | `int` | `day` |
 | `int[]` | `done` |
 | `Dictionary<string, object>` | `standing`, `room` |
@@ -868,8 +1354,8 @@ One room in `rooms`:
 | Key | Type | What it is |
 |---|---|---|
 | `id` | `int` | The room number, which is its position in `stations` |
-| `kind` | `string` | `clear`, `fetch`, `rest`, `sneak` or `trade` |
-| `rooms` | `string` | The layout group it uses; an empty string for rest rooms |
+| `kind` | `string` | `clear`, `fetch`, `rest`, `sneak`, `trade` or `stop` |
+| `rooms` | `string` | The layout group it uses; an empty string for rest rooms and `stop` |
 | `danger` | `int` | Danger |
 | `core`, `side`, `boss` | `bool` | Whether it is the core room, a side branch or the Gauntlet |
 
@@ -884,11 +1370,13 @@ One room in `rooms`:
 | `difficulty` | all | normal, expert or master |
 | `standing` | `depart` | Standing by faction: faction to number |
 | `boss_cleared` | `depart` | Whether the boss room here was ever beaten |
-| `rooms` | `depart` | Rooms of this trip, one dictionary each: id, kind, rooms, danger, core, side, boss |
-| `room` | `room_setup` | The room being set up, same as one entry of rooms |
+| `rooms` | `depart`, `arrive` | Rooms of this trip, one dictionary each: id, kind, rooms, danger, core, side, boss, entered (visited on this trip) |
+| `room` | `room_setup`, `arrive`, `room_done` | The current room, same as one entry of rooms |
 | `first` | `room_setup` | First time in this room on this trip |
+| `spotted` | `room_setup`, `arrive`, `room_done`, `trip_end` | Whether you were spotted on this trip; on a site with zones, only zones with spotted = true count. In room_setup: before this room |
+| `masked` | `arrive`, `room_done` | Whether a headscarf is worn now (a worn-out one does not count) |
 | `way` | `trip_end` | left, shed (dropped the bag), down, or gave_up (also when no room was entered) |
-| `done` | `trip_end` | Ids of the rooms that were completed |
+| `done` | `trip_end` | Ids of the rooms that were completed; stop stations are not included |
 
 An action is a `Func<Dictionary<string, object>, Dictionary<string, object>>`: parameters go in as a dictionary, and a dictionary comes back. `pick(n) → at`, for example, means you pass `n` and read `at` from what comes back. `yes` is a `bool`; `at`, `value` and `added` are `int`. An action without parameters accepts `null`.
 
@@ -901,16 +1389,54 @@ An action is a `Func<Dictionary<string, object>, Dictionary<string, object>>`: p
 | `trip_get(name) → value` | all | Read a number kept for this trip; 0 if never written |
 | `trip_set(name, value)` | all | Write a number kept for this trip; whole numbers only |
 | `extra_people(room, n)` | `depart` | Put n more people in this room, 1 to 20; not in rest rooms |
+| `absent(room) → ok` | `depart` | This station is missing on this trip: not drawn, not reachable. Only for stations without a fight (stop, rest); refused with ok = false if other stations or an exit would be cut off |
+| `set_people(room, group, n)` | `depart` | n people of group come to this station, 0 to 10, instead of the number in its people; people with always are not counted |
+| `route_note(name, text, n)` | `depart`, `room_setup`, `arrive`, `room_done` | Keep one line in the route map's right column until the trip ends; text is a localization key, {0} becomes n. Writing the same name again changes it, leaving out text removes it |
+| `set_jobs(n, most, rest)` | `depart` | n people offer jobs tonight, 0 to 50, instead of the site's jobs; extra jobs are not counted. With most, the number is drawn from n to most. rest = true: whoever offered last night stays quiet tonight; tonight's offers follow the day and are kept, so leaving again the same day offers the same |
+| `job_info(id) → taken done step goal who keep times` | all | How a job stands: taken, done, step and goal, who gave it, keep holds the numbers from job_keep, times is how often it was handed in |
 | `log(text)` | all | Write a line to the log |
 | `wary()` | `room_setup` | The people inside are hostile from the start |
 | `dark()` | `room_setup` | The power is out in this room |
+| `no_challenge()` | `room_setup` | Territorial people turn hostile on sight instead of challenging you |
+| `let_go(name)` | `room_setup` | Challenges become letting you pass; how many times is kept in the trip_set number called name, minus 1 each time, back to normal at 0. Being seen still counts as spotted; not while a headscarf is worn |
+| `calm()` | `room_setup` | Territorial people in this room treat you as a guest: no challenge, never hostile on sight, being seen or heard does not count as spotted. Attacking them or stealing in front of them still counts |
+| `people(n, foe)` | `room_setup` | n more people in this room; negative for fewer, at least one stays. foe says which kind the extra ones are (the name of a Long Night enemy or the id of one you registered); the usual kind here if left out. Only counts the first time you enter, -20 to 20 |
+| `notice(n)` | `room_setup` | People here notice you from n tiles farther, or nearer if negative, at least 1 tile; gun ranges stay the same. -10 to 10 |
+| `not_theft()` | `room_setup` | Opening containers here is not theft (overrides private in the layout) |
+| `locked_box(kind, x, y, not_theft, hired) → ok` | `room_setup` | Put a locked box on tile x, y; kind is "modid:name". The tile must be half cover in the layout, or open floor where it blocks no path. Leave out both x and y to mean the one of that kind your legend already placed, to change not_theft. not_theft true: taking it apart and taking what is inside is not theft; other containers in the room are unchanged. Call it every time you enter; when you come back the box is where it was, as far as you got, and only not_theft and hired are read. hired true: the owner asked you to open it, so taking it apart is not theft but taking what is inside still is. ok is false if it does not fit |
+| `send_home(item)` | `room_setup` | Put one item in this room that cannot be picked up or opened (overrides send_home in the layout); complete the room and it is sent to the store on extraction. An empty item means none. It is only placed once |
+| `complete()` | `arrive` | Mark this station as completed; it does not count toward the rooms completed and does not unlock extracting at any time |
+| `wary(room)` | `arrive` | For room, one with a fight that has not been entered yet: The people inside are hostile from the start |
+| `dark(room)` | `arrive` | For room, one with a fight that has not been entered yet: The power is out in this room |
+| `no_challenge(room)` | `arrive` | For room, one with a fight that has not been entered yet: Territorial people turn hostile on sight instead of challenging you |
+| `let_go(name, room)` | `arrive` | For room, one with a fight that has not been entered yet: Challenges become letting you pass; how many times is kept in the trip_set number called name, minus 1 each time, back to normal at 0. Being seen still counts as spotted; not while a headscarf is worn |
+| `calm(room)` | `arrive` | For room, one with a fight that has not been entered yet: Territorial people in this room treat you as a guest: no challenge, never hostile on sight, being seen or heard does not count as spotted. Attacking them or stealing in front of them still counts |
+| `people(n, foe, room)` | `arrive` | For room, one with a fight that has not been entered yet: n more people in this room; negative for fewer, at least one stays. foe says which kind the extra ones are (the name of a Long Night enemy or the id of one you registered); the usual kind here if left out. Only counts the first time you enter, -20 to 20 |
+| `notice(n, room)` | `arrive` | For room, one with a fight that has not been entered yet: People here notice you from n tiles farther, or nearer if negative, at least 1 tile; gun ranges stay the same. -10 to 10 |
+| `not_theft(room)` | `arrive` | For room, one with a fight that has not been entered yet: Opening containers here is not theft (overrides private in the layout) |
+| `send_home(item, room)` | `arrive` | For room, one with a fight that has not been entered yet: Put one item in this room that cannot be picked up or opened (overrides send_home in the layout); complete the room and it is sent to the store on extraction. An empty item means none. It is only placed once |
+| `job_step(id, n) → ok step done` | `arrive`, `room_done`, `trip_end` | This job was done n more times, default 1; ok is false and nothing happens if it is not taken or already done |
+| `job_keep(id, name, value) → ok` | `arrive`, `room_done`, `trip_end` | Keep a whole number with this job across trips, until it is handed in or given up |
+| `job_drop(id, word) → ok` | `arrive`, `room_done`, `trip_end` | This job is ruined: no reward, dropped is not called and it is not offered again on this trip. If it was not taken yet, the offer is withdrawn and ok is false; word is kept and shows up later in his jobs.last_end |
+| `theft_seen() → ok` | `arrive`, `room_done` | Counts as stealing in plain sight: this trip counts as spotted and the standing lost for theft doubles, the same as being seen opening a container |
+| `add_rep(faction, n, name) → ok` | `arrive`, `room_done` | Add n standing (negative to take away) when the trip is settled, caps still apply; name is the localization key of its line in the results window |
+| `cash() → value` | `arrive`, `room_done` | How many credits the player has |
+| `pay(amount) → ok` | `arrive`, `room_done` | The player pays amount credits; if short, nothing is paid, ok is false and why is cash |
+| `earn(amount, stolen) → ok` | `arrive`, `room_done` | The player receives amount credits. stolen = true: counts as stolen goods, costs standing if you were spotted, and is lost if you go down or give up |
+| `carried() → items` | `arrive`, `room_done` | What the player carries, one dictionary each: no, id, count, uses, where |
+| `take_item(item, count, uses, ground) → ok count uses` | `arrive`, `room_done` | Take something the player carries. item is an item id or a no from carried; count pieces or uses charges, one piece if omitted; ground = true also takes from the ground. Takes nothing when short. Returns what is left in count and uses |
+| `give_item(item, count, stolen) → ok` | `arrive`, `room_done` | Give count pieces (1 to 10); they go to the ground first, the rest to the loot window. stolen = true: counts as stolen and carries heat |
+| `draw_loot(tier, challenge, stolen) → ok` | `arrive`, `room_done` | Draw one item from a tier of this site's loot table and give it; tier is common, good, hot or jackpot. Challenges and alert count; challenge = false ignores challenges. stolen = true: counts as stolen and carries heat |
+| `show_dialog(who, look, lines, choices) → ok` | `arrive`, `room_done` | Open a dialog; see Dialogs |
+| `open_trade(name, who, look, lines, goods, sell, buy, budget, takes, refuses, stolen, counts, faction, back, table, act) → ok` | `arrive`, `room_done` | Open the store counter to trade; see Counter |
+| `open_handover(who, look, lines, wants, takes, worth, worth_pct, gives, pays, refuses, stolen, counts, faction, back, table, act) → ok` | `arrive`, `room_done` | Open the store counter to hand things over; see Counter |
 | `add_rep(faction, n, name) → added` | `trip_end` | Add n standing (negative to take away), caps still apply; name is the localization key shown in the summary. added is what really changed |
 
 - **`roll`**: 300 is 30%, and 1000 always succeeds. Below 0 counts as 0, above 1000 as 1000.
 - **`extra_people`**: several calls for one room add up; each adds 1 to 20.
 - **`wary`**: people who have not noticed the player, or who would challenge first, are hostile from the start. Those waiting to trade, `w`, are not affected.
 - **`dark`**: people in the room notice the player from 1 tile less, and the optimal range of every gun is 1 tile shorter. The player's gun keeps its range with a light on.
-- **`add_rep`**: `faction` is one of the five keys of `standing`. `n` is 1 to 1000, or -1 to -1000. `name` is written as `"mod ID:key"`.
+- **`add_rep`**: in `trip_end` it is added at once and `added` is what was really added. Elsewhere it is kept until the trip is settled and returns `ok`. `faction` is one of the five keys of `standing`. `n` is 1 to 1000, or -1 to -1000. `name` is written as `"mod ID:key"`.
 - **`log`** writes `[yourmod.depot] your text`. Runs ahead of time add "（预先看）" (preview) before your text, and the dry run at registration writes nothing.
 
 To list what a moment offers from code, use `site_moment_fields`. Pass the name of the moment; it returns name → description.
@@ -960,7 +1486,7 @@ Route maps:
 | `maps[0]：线 … 和线 … 叠在同一段上` (two links share a stretch) | Two links run along the same stretch | Give one of them another `path` |
 | `maps[0]：从 E0 走普通的线，走不到 #3(1,0)` (not reachable by normal links) | Only rubble or a shortcut leads there | Add a normal link |
 | `maps[0].exits[0]：要正好一条线，现在是 0 条` (needs exactly one link) | The exit has no link, or several | Keep exactly one |
-| `maps[0]：有检修通道就要有一站 core，它靠核心房打通过才开` (a shortcut needs a core room) | The map has no core room | Set `core` on a station |
+| `maps[0]：有检修通道就要有一站 core，打通过它才开（shortcut_after）；写了 never_blocks 的不算` (a shortcut needs a core room) | The map has no core room | Set `core` on a station, or change `shortcut_after` |
 
 Layouts and loot:
 
