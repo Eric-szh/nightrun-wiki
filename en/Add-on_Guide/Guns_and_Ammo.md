@@ -373,7 +373,7 @@ Enemies have no cells, so they never carry a gun that runs on them. These guns a
 
 ## Change the picture in hand to match the gun
 
-An empty magazine, a different fire mode or a state on the gun can each show a different picture of the gun in your hand. Works from the release after The Long Night 0.3.9 (API version 9).
+An empty magazine, a different fire mode or a state on the gun can each show a different picture of the gun in your hand. Works from The Long Night 0.3.10 (API version 9).
 
 It changes the picture drawn in your character's hand, including the preview in the appearance window. The backpack icon and the cells the gun takes do not change.
 

@@ -2,7 +2,7 @@
 
 This guide is for authors who want their mod to work with Probably Stolen: The Long Night: bring your guns on a Night Run, or add new fire modes, modifiers and sites.
 
-Written for The Long Night 0.3.10 (interface version 10).
+Written for The Long Night 0.3.10.1 (interface version 11).
 
 ## What do you want to do?
 

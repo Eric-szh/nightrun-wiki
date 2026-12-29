@@ -667,6 +667,20 @@ One dictionary per order, in an array or a `List`. Return `null` to let everyone
 - When a rat plays the swarm charge, every rat in the room charges, and orders for them do not count that turn.
 - Re-planning after suppression uses what was already decided this turn; you are not asked again. Extra actions of elites are not yours to command: they draw their own card.
 
+An example of `target`: while an ally is standing, every enemy goes for it.
+
+```csharp
+private static object GoForDog(Row ctx)
+{
+    // If an ally is standing, send everyone after it; otherwise they act on their own
+    Row dog = Array.Find((Row[])ctx["units"], u => (bool)u["ours"] && !(bool)u["hero"] && !(bool)u["down"]);
+    if (dog == null) return null;
+    var orders = new List<Row>();
+    foreach (Row foe in (Row[])ctx["foes"]) orders.Add(new Row { { "who", foe["id"] }, { "target", dog["id"] } });
+    return orders;
+}
+```
+
 ### Wait for a reply
 
 Call `later` once inside your function with the longest wait in seconds, 1 to 10. Return `null`, and later pass the orders to the function it gave you:

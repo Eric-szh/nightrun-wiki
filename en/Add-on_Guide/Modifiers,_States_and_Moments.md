@@ -667,12 +667,36 @@ register_moment(string source, string name, string moment, Dictionary<string, ob
 | `dropped` | Trial. An enemy with `carries` goes down, surrenders, or throws it down and flees in pain. Not called when he gets out of the door. Interface version 10 | The one who dropped it |
 
 - **Attacking inside `fired`**: `strike`, `strike_blast`, `shift` and `lay` all work. What you do there never calls `fired` again, and `extra` is true in any `hurt` it causes.
-- **`hurt` can only look**: the only actions are `look`, `get_state`, `set_state`, `drop_state`, `tell` and `stop`, because an attack may still be halfway through. To strike or take health in response, write it into a state here and act on it in `fired` or `turn_end`.
+- **`hurt` can only look**: the only actions are `look`, `get_state`, `set_state`, `drop_state`, `tell` and `stop`, because an attack may still be halfway through. To hit or damage someone in response, record it in a state here: for damage done by the player's gunfire, act in `fired`; for damage taken on the enemies' turn, act in that enemy's `acted`, where `strike` needs `by` set to whoever does the hitting (left out, it is that enemy, and nothing happens). `turn_end` is a whole round late. See the example below.
 - **Order within a round**: `turn_start`, `round_start`, the player acts, `turn_end`, `acting` and `acted` for each enemy, `unit_end`, `round_end`.
 - **On entering a room**: `turn_start` and `round_start` of the first round are called right away.
 - **`before_down`**: The Long Night's own ways to survive, such as Smelling Salts, go first. If one is used, your function is not called. If your function leaves the person with more than 0 health, they stay up and functions of later mods are not called.
 - **After the fight is over**: nothing is called.
 - **Allies**: a moment without `who` is called for the player and enemies only, never for allies.
+
+Hitting back: `hurt` only records a state, and damage from the enemies' turn is settled in that enemy's `acted`.
+
+```csharp
+private static void Grudge()
+{
+    State("grudge", new Row { { "ends", "round" } });
+
+    // An enemy hit the player: mark that enemy
+    Moment("grudge_mark", "hurt", null, ctx =>
+    {
+        if (!ctx.ContainsKey("by") || !(bool)((Row)ctx["who"])["ours"] || (bool)((Row)ctx["by"])["ours"]) return;
+        Do(ctx, "set_state", new Row { { "name", "grudge" }, { "target", ((Row)ctx["by"])["id"] } });
+    });
+
+    // Once he has acted, the player hits back; by is required, or it would be the enemy himself
+    Moment("grudge_hit", "acted", null, ctx =>
+    {
+        if (!(bool)Do(ctx, "get_state", new Row { { "name", "grudge" } })["has"]) return;
+        Do(ctx, "drop_state", new Row { { "name", "grudge" } });
+        Do(ctx, "strike", new Row { { "target", ((Row)ctx["who"])["id"] }, { "by", Me(ctx) }, { "damage", 6 }, { "hit", 1000 } });
+    });
+}
+```
 
 ### Moment options
 
@@ -816,6 +840,7 @@ Works the same way in button functions, in the moments above, and in `arrive` an
 private static void Keeper(Row ctx)
 {
     if (ctx.ContainsKey("preview") && (bool)ctx["preview"]) return;
+    if (ctx.ContainsKey("complete")) Do(ctx, "complete", null);   // as a stop's arrive it must mark the station done, or the stations behind it stay unreachable
     bool rich = (int)Do(ctx, "cash", null)["value"] >= 30;
     Do(ctx, "show_dialog", new Row
     {
@@ -953,6 +978,7 @@ Both accept:
 | `worth` | Items worth this many credits in total; `takes` decides which. | Write one of this, `wants` and `worth_pct`. |
 | `worth_pct` | Items worth this percentage of the base value of what they give, such as 70. | Write one of this, `wants` and `worth`. |
 | `stolen` | Whether they accept stolen items; also works for `open_trade`: `any` accepts all, `not_here` refuses items stolen from this site on this trip, `none` refuses anything with heat. | `any`. |
+| `stolen_line` | What they say when the player hands over something stolen from this site, such as "This is from the camp!" | "I don't take goods of unknown origin." |
 | `gives` | What the player gets, written like `goods`. | Nothing. |
 | `pays` | One more reward line on the list, only for what is not in `gives`, such as money or reputation. The list already shows each item in `gives`, so naming them here repeats them. This line is only text; give the reward yourself in `act`. | No such line. |
 

@@ -47,12 +47,13 @@ All text the player sees on allies and buttons is written as "mod ID:localizatio
 ### Step 2: write how it acts
 
 ```csharp
-// Bite when it can, otherwise move to the tile nearest an enemy
+// Only go after people who turned hostile: bite when it can, otherwise move next to the nearest one
 static object Hunt(Row ctx)
 {
-    Row bite = Array.Find((Row[])ctx["acts"], a => (string)a["act"] == "bite");
+    // biting a neutral bystander costs standing
+    Row[] foes = Array.FindAll((Row[])ctx["units"], u => (bool)u["hostile"] && !(bool)u["down"]);
+    Row bite = Array.Find((Row[])ctx["acts"], a => (string)a["act"] == "bite" && Array.Exists(foes, f => (int)f["id"] == (int)a["target"]));
     if (bite != null) return bite;                                   // hand an entry back as it is
-    Row[] foes = Array.FindAll((Row[])ctx["units"], u => !(bool)u["ours"] && !(bool)u["down"]);
     Row best = null;
     int least = Far((Row)ctx["who"], foes);                          // only move if it gets closer
     foreach (Row move in (Row[])ctx["moves"])
@@ -187,10 +188,6 @@ A field marked "may be a function" also takes a `Func<Row, object>`. The functio
 | `plan` | Text above its head at the start of the turn saying what it is about to do. | Nothing. |
 | `down` | After it goes down: `stay` (stays there without blocking) or `gone` (vanishes). With `stay`, the picture for lying down is the picture name plus `_body`; without that file a flat block is drawn. | `stay`. |
 | `robbable` | `true`: it can be robbed or disarmed. | It cannot. |
-| `pin_name` | Not open in this version yet. When it pins an enemy with `hold` (in button functions), the name of the status shown on that enemy: a localization key; `{0}` is the turns left. | The built-in one. |
-| `pin_desc` | Not open in this version yet. Description of that status, a localization key; `{0}` as above. | The built-in one. |
-| `pin_icon` | Not open in this version yet. Icon of that status. | The built-in one. |
-| `pin_picture` | Not open in this version yet. Picture drawn over the pinned enemy's feet. | The built-in one. |
 | `unseen` | What an enemy does on seeing it while nobody has noticed you: `you` (as if it saw you), `look` (walks over to check) or `ignore`. | `you`. |
 | `leave` | When the player leaves the room: `gone` (it is gone), `follow` (it comes along, but stays behind if it is down) or `stay` (it stays and is still there when the player returns). In corridors `stay` follows too. | `gone`. |
 
@@ -277,9 +274,7 @@ private static object AskServer(Row ctx)
 {
     var later = (Func<int, Action<object>>)ctx["later"];
     Action<object> answer = later(5);                 // wait at most 5 seconds
-    var acts = (Row[])ctx["acts"];
-    // replace with your own network code, then call answer
-    System.Threading.ThreadPool.QueueUserWorkItem(_ => answer(acts.Length > 0 ? acts[0] : null));
+    MyServer.Ask(ctx, step => answer(step));          // call it from any thread when the reply arrives
     return null;                                      // no step yet
 }
 ```

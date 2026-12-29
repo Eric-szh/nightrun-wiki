@@ -460,7 +460,7 @@ One dictionary per person:
 | `armor` | `int` | Durability left on their armor, all pieces added up |
 | `aiming` | `int` | Number of the person they are aiming at, or 0 for nobody |
 
-**Example**: to find the nearest enemy who is still up, see the `Nearest` function in the sample mod's `SampleGun.cs`.
+**Example**: to find the nearest hostile enemy who is still up, see the `Nearest` function in the sample mod's `SampleGun.cs`.
 
 ### Sound
 

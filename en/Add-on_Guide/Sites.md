@@ -610,7 +610,7 @@ private static void JobDone(Row ctx)
 }
 ```
 
-Without `complete` the station is not completed. `arrive` is called on every visit, before and after completing it. `text` in `route_note` is a localization key, and `{0}` in it becomes `n`. For dialogs, money and giving items, see [Dialogs, money and items](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#dialogs-money-and-items-trial).
+Without `complete` the station is not completed: you cannot pass through it, so the stations behind it stay unreachable. `arrive` is called on every visit, before and after completing it. `text` in `route_note` is a localization key, and `{0}` in it becomes `n`. For dialogs, money and giving items, see [Dialogs, money and items](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#dialogs-money-and-items-trial).
 
 ### Change the rules of one room
 
@@ -691,8 +691,8 @@ private static void TookFromCrate(Row ctx)
 | `layers` | (required) Layers of locks from outside in, 1 or 2, one dictionary each: steps is [fewest, most] steps, 2 to 10; goods says how many items it rolls when opened: any uses the odds of an ordinary container, common, good, hot and jackpot take that tier, all from the room's loot table; items is a list of item ids that are always there. goods and items can both be left out. With two layers the outer one is an access panel held by screws, without power; the innermost is the red lock wired to a battery |
 | `picture` | Picture of the box: one name, looked up the same way as picture in register_ground; the built-in red chest by default |
 | `steps_per_ap` | Steps you get for 1 AP, 1 to 6, default 2. Unused ones are lost at the end of the turn |
-| `screwdriver` | Item you need for screws and for the red lock, default screwdriver; "" for none |
-| `wire_cutter` | Item you need for wires, default wire_cutter; "" for none |
+| `screwdriver` | Item you need for screws and for the red lock, default screwdriver (a parts organizer also counts for it); "" for none |
+| `wire_cutter` | Item you need for wires, default wire_cutter (a wire spooler also counts for it); "" for none |
 | `wrong_ruin` | Percent of this layer's items destroyed by a mistake, rounded up, default 50 |
 | `pry_ruin` | Percent of this layer's items destroyed by prying it open, rounded up, default 50 |
 | `pry_ap` | AP for one try with a crowbar, 1 to 9, default 2 |
@@ -999,6 +999,15 @@ So do not open windows, write save data or hand out items in these functions. If
 Everything else can change: text, group names, class keys, function names. When a site's contents change, players lose their scouting of it and have to scout again. Changing only the code inside a function does not affect scouting.
 
 When a player disables your mod, the site disappears from the objective board. Its records stay in the save and are used again once the mod is back on.
+
+If your mod was renamed and the site id changed with it, set `was` so that the records in old saves carry over:
+
+```csharp
+private static void Renamed(Row site)
+{
+    site["was"] = "oldmod.depot";   // the mod used to be oldmod: records in old saves carry over to this site
+}
+```
 
 ## What is checked at registration
 
@@ -1429,7 +1438,7 @@ An action is a `Func<Dictionary<string, object>, Dictionary<string, object>>`: p
 | `draw_loot(tier, challenge, stolen) → ok` | `arrive`, `room_done` | Draw one item from a tier of this site's loot table and give it; tier is common, good, hot or jackpot. Challenges and alert count; challenge = false ignores challenges. stolen = true: counts as stolen and carries heat |
 | `show_dialog(who, look, lines, choices) → ok` | `arrive`, `room_done` | Open a dialog; see Dialogs |
 | `open_trade(name, who, look, lines, goods, sell, buy, budget, takes, refuses, stolen, counts, faction, back, table, act) → ok` | `arrive`, `room_done` | Open the store counter to trade; see Counter |
-| `open_handover(who, look, lines, wants, takes, worth, worth_pct, gives, pays, refuses, stolen, counts, faction, back, table, act) → ok` | `arrive`, `room_done` | Open the store counter to hand things over; see Counter |
+| `open_handover(who, look, lines, wants, takes, worth, worth_pct, gives, pays, refuses, stolen, stolen_line, counts, faction, back, table, act) → ok` | `arrive`, `room_done` | Open the store counter to hand things over; see Counter |
 | `add_rep(faction, n, name) → added` | `trip_end` | Add n standing (negative to take away), caps still apply; name is the localization key shown in the summary. added is what really changed |
 
 - **`roll`**: 300 is 30%, and 1000 always succeeds. Below 0 counts as 0, above 1000 as 1000.
