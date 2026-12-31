@@ -57,7 +57,7 @@ A `null` from `Lookup` is not the same as a `null` from the function itself. `gu
 
 ### Check the version first
 
-`api_version` returns an integer. It goes up by one when functions or fields are added. Existing ones are never renamed or removed. It is 10 now.
+`api_version` returns an integer. It goes up by one when functions or fields are added. Existing ones are never renamed or removed. See the [version table](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Versions_and_Requests.md#interface-version) for what each version added.
 
 ```csharp
 private static bool NightRunReady()
@@ -93,7 +93,7 @@ Returns the interface version.
 Func<int>
 ```
 
-- **Returns**: an integer, 10 now.
+- **Returns**: an integer.
 - **Example**: see [Check the version first](#check-the-version-first).
 
 ### in_run
@@ -363,6 +363,7 @@ The Long Night can list the fields a registration takes. Print them during devel
 | `card_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_card` takes |
 | `ally_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_ally` takes |
 | `action_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_action` takes |
+| `challenge_button_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_challenge_button` takes |
 | `trait_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_trait` takes |
 | `ground_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_ground` takes |
 | `turret_part_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_turret_part` takes |
@@ -400,6 +401,7 @@ Get these with `Lookup` too. The page on the right explains how to use them.
 | `drop_state` | `Func<string, string, bool>` | Removes it | [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md) |
 | `register_site` | `Action<string, Row>` | Adds a site | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md) |
 | `register_site_moment` | `Action<string, string, string, string, Row, Action<Row>>` | Does something when the player sets out for your site, enters a room, or finishes | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md) |
+| `register_challenge_button` | `Action<string, string, Row, Action<Row>>` | Adds your own button to the challenge window | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#buttons-in-the-challenge-window) |
 | `register_locked_box` | `Action<string, string, Row>` | Trial. Adds a kind of locked box | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#place-a-locked-box) |
 | `register_event` | `Action<string, Row>` | Adds a "?" event | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#reference-register_event) |
 | `register_person` | `Action<string, Row>` | Trial. Adds a person who stands in a room | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#reference-register_person) |

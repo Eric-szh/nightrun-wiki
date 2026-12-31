@@ -282,6 +282,7 @@ Words you can use in `tip_args`. For a tooltip that reads "Costs {0} AP. Click f
 | `ground` | true or false | false | The player picks a line on the ground, not a person. Cannot be combined with the two fields above |
 | `min_spread` | integer 0 to 90, or a setting name | No minimum | Shots scatter at least this many degrees to each side |
 | `lists_targets` | true or false | false | The hit preview lists who each shot goes to |
+| `camera` | `"shoulder"`, `"high"`, `"side"` or `"none"` | `"shoulder"` | The view after the first click on an enemy: over the hero's shoulder with the aiming circle; a higher view with you and everyone aimed at in frame; the two of you from the side; no change. Modes with `ground`, shotguns and grenades never change the view. Interface version 17 |
 
 ### Working with The Long Night's rules
 

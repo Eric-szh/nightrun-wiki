@@ -234,8 +234,23 @@ Moment("rush", "downed", null, ctx =>
 If the player has 1 AP left and downs an enemy, they have 2. It can go above the usual 3 per turn.
 
 - Enemies who bleed out or are hit by each other count too. `by` tells who did it. `gun` tells which gun was used (interface version 9 and up).
-- Stamina cannot be given back. There is no action for it.
 - If an enemy goes down while the enemies are acting, the point does not last until the player's turn, because AP is dealt out again then.
+
+### Walking raises the alert bar 30% less
+
+```csharp
+Line("quiet_steps", "alert_gain", new Row { { "side", "you" }, { "seg", "mul" }, { "ways", new[] { "alert_near" } } }, 70);    // 70 means 70% is left
+```
+
+Walking up to an enemy who has not spotted the player used to add 2 to 6 Alert; now it adds seven tenths of that. Fractions are kept on the bar until they make a whole cell, and the move preview counts them. Leave out `ways` to cut every cause by 30%; the clock line then reads "+0.7 per turn". Interface version 14.
+
+### 1 Stamina back at the start of every turn
+
+```csharp
+Moment("second_wind", "turn_start", null, ctx => Do(ctx, "add_stamina", new Row { { "amount", 1 } }));
+```
+
+The player gets 1 Stamina when their turn starts, up to the maximum, with no food or water cost. Call `tell` as well to write a line in the combat log. Interface version 14.
 
 ### Noisy steps on long moves
 
@@ -447,8 +462,12 @@ Returning `null` or an empty dictionary changes nothing. If both `pct` and `num`
 | `wear` | Maintenance lost by firing | `mul` | None | Yes | |
 | `max_hp` | Maximum health, the player and allies only. Worked out again only on entering a room or using steroid serum, and for an ally when it is placed | `add` | None | No | 999 |
 | `max_stamina` | Maximum stamina, player only | `add` | None | No | 999 |
+| `alert_gain` | Cells the alert bar rises, at least 0. Interface version 14 | `add`, `mul` | All `alert_` situations | No | 20 |
+| `stamina_gain` | Stamina regained on entering a room or by Breathe. Interface version 14 | `add`, `mul` | `regain_room`, `regain_breathe` | No | 999 |
 
 - **Things that are free**, such as a free aim or reload, stay free. `ap` and `stamina` do not make them cost anything.
+- **`alert_gain`**: adds apply first, then multipliers. A rise that was 0 to begin with is not asked. Fractions are kept, one pool per room, until they make a whole cell; leaving the room or loading a save keeps them. Only rises are changed: falling Alert and cells already filled are untouched; at 0 the bar never rises, but enemies who see the player or hear gunfire still spot them. Whose number it is: the walker for walking, the unit you are controlling for actions on your turn, the player for the clock and for a missing comrade, so `side` set to `you` covers the clock. Item descriptions still give the base number. `row` is not shown anywhere.
+- **`stamina_gain`**: changes the base amount (3 both on entering a room and for Breathe), rounds down after multiplying, and only then applies the hunger and thirst cuts: a hungry or thirsty player still gets 1, a starving or dehydrated one gets nothing. The food and water cost is unchanged. It does not change what energy drinks or frozen food restore. `row` is not shown anywhere.
 - **Single and 3-Round Burst** also get `shots`. A fire function that fixes its own number of shots does not.
 
 ### What the situations mean
@@ -477,6 +496,16 @@ Returning `null` or an empty dictionary changes nothing. If both `pct` and `num`
 | `my_charge` | The player charges |
 | `card_walk` | An enemy moves according to the intent card shown |
 | `foe_walk` | An enemy without an intent card moves or charges, or shifts between two shots |
+| `alert_near` | Alert: stopping beside someone who has not spotted you, or passing by them |
+| `alert_pry` | Alert: forcing a lock or a shutter, bashing a door, raising shutters with a switch |
+| `alert_miss` | Alert: missing someone who has not spotted you; someone sees a comrade hit but not you |
+| `alert_lure` | Alert: thrown junk, thrown casings, the laser dot, an enemy done opening an empty gift box |
+| `alert_smoke` | Alert: an enemy sees the smoke you threw |
+| `alert_missing` | Alert: an enemy finds someone missing |
+| `alert_clock` | Alert: the rise every turn (calm, someone down, in combat) |
+| `alert_mod` | Alert: raised by another mod |
+| `regain_room` | Stamina: regained on entering a room |
+| `regain_breathe` | Stamina: regained by Breathe |
 
 ### What the function can read
 
@@ -501,6 +530,7 @@ What each number gives on top:
 | `dodge`, `pain_pct`, `max_hp`, `max_stamina` | No | None |
 | `ap`, `stamina` | No | `way`, `item`, `act` |
 | `cells` | No | `way`, `now` |
+| `alert_gain`, `stamina_gain` | No | `way`, `amount` |
 | `kick` | No | `item`, `pull` |
 | `shots` | No | `item`, `hand`, `mode`, `loaded`, `per` |
 | `wear` | No | `item` |
@@ -518,7 +548,7 @@ What each number gives on top:
 | `pellets` | `int` | How many pellets hit. 0 when it is not a shotgun |
 | `sneak` | `bool` | Whether this is a Sneak Attack |
 | `crit_pct` | `int` | Critical multiplier in percent, 100 without a critical |
-| `part_pct` | `int` | Multiplier of the body part aimed at, in percent, 100 without one |
+| `part_pct` | `int` | With a body part chosen, multiplier of the part this bullet hit, in percent; 100 without one |
 | `dodged` | `bool` | Whether the target dodged the blast. Meaningful only for `shell` |
 | `hand` | `int` | Which hand: 0 left, 1 right, -1 not in hand |
 | `mode` | `string` | Fire mode ID, such as `"Burst"` or `"yourmod.two_shots"` |
@@ -527,6 +557,7 @@ What each number gives on top:
 | `pull` | `int` | Shots in this action |
 | `act` | `string` | Which action, see the next table. An empty string when it is neither a skill nor melee |
 | `now` | `int` | Tiles so far, before your modifier |
+| `amount` | `int` | The base number of cells or points, before any add or mul |
 
 Values of `act`:
 
@@ -556,7 +587,7 @@ When a preview shows what would happen from another tile, `distance` and the `x`
 
 - **`guns`**: only on the `hero` in `ctx`. The guns in the player's two hands, each a [dictionary of a gun](#dictionary-of-a-gun) plus `hand`, `loaded` (rounds in the magazine) and `mode` (fire mode). Interface version 9.
 - **`masked`**: `bool`, only on the `hero` in `ctx`. Whether the player is wearing a headscarf that still has durability. Interface version 10.
-- **Outside a room**: `max_hp` and `max_stamina` are also asked on the route map, and `who` then has only `ours`, `hero`, `pain` and `states`.
+- **Outside a room**: `max_hp` and `max_stamina` are also asked on the route map, and `regain_room` of `stamina_gain` is asked just before entering a room. `who` then has only `ours`, `hero`, `pain` and `states`, and `ctx` has no `round` or `room`.
 - **In `before_down`**: there is no `hp` or `pain`.
 - **When the person is not known**: `who` has only `ours` and `hero`. If your function covers both sides, check `ContainsKey` before reading other keys.
 
@@ -776,7 +807,7 @@ For `target`, write a person's number, or the dictionary from `who` or `look`. W
 
 | Action | Input | Returns | What it does |
 |---|---|---|---|
-| `look` | Nothing | `units`: `Row[]` | Looks at everyone in the room, see the table below |
+| `look` | Nothing | `units`: `Row[]`; `["alert"]`, `["alert_max"]` | Looks at everyone in the room, see the table below. When the room has an alert bar, also gives the current and total cells (interface version 14); without a bar the two keys are absent |
 | `roll` | `chance` out of a thousand, 0 to 1000 | `yes`: `bool` | Rolls a chance. 300 is 30% |
 | `sound` | `x`, `y`, `noise` | `ok` | Makes a noise on a tile. `noise` is explained below |
 | `get_state` | `name`, `target` or `gun` | `has`: `bool`; `vars`: dictionary | Whether a state is on, and its fields. Without the state, `vars` is empty |
@@ -787,6 +818,7 @@ For `target`, write a person's number, or the dictionary from `who` or `look`. W
 | `lose_hp` | `amount` 0 to 9999, `target` | `ok`: `bool` | Takes health off, ignoring armor. At 0 the person goes down as usual |
 | `add_pain` | `amount` -9999 to 9999, `target` | `done`: `int`, the actual amount | Adds pain; negative takes it off |
 | `add_ap` | `amount` -99 to 99, `target` | `done`: `int`, the actual amount | Adds AP; negative takes it off, down to 0. Works on the player and allies, returns 0 for enemies |
+| `add_stamina` | `amount` -999 to 999, `target` | `done`: `int`, the actual amount | Adds Stamina; negative takes it off, down to 0, up to the maximum. Only the player has Stamina, returns 0 for anyone else. No food or water cost, writes nothing to the log. Interface version 14 |
 | `break_attack` | `target`; `wind_up`, `bool`, false when left out | `ok`, and `why` when it was not stopped | Stops an enemy's attack for this round, see below |
 | `turn_hostile` | `target`, or `all` set to true | `ok`, and `why` when nobody turned | Trial. Turns an enemy hostile, along with his pack or, if he is `neutral`, every other `neutral`; `all` means everyone standing in the room. Interface version 10 |
 | `revive` | `hp`, 1 to maximum health, 1 if omitted | `ok`: `bool` | Leaves the one going down with this much health. Only in `before_down` |
@@ -796,7 +828,7 @@ For `target`, write a person's number, or the dictionary from `who` or `look`. W
 | `take_back` | `target` | `ok`, `who`, `ap` | Takes an ally back, see [take_back](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#take-back) |
 | `strike` | `target`, `damage` and more | `ok`, `hit`, `lost`, `down` or `why` | Hits an enemy once, see [strike](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#strike) |
 | `shift` | `how`, `target` and more | `ok`, `cells`, `stop` and more | Moves a person, see [shift](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#shift) |
-| `play` | `sound`, the name of a sound in your mod; `by`, optional | `ok` | Plays it for the player. `by` is the ally on the field that makes the sound, the same as `by` of `strike`; leave it out for the actor itself. In moments with no actor, such as `turn_end`, you have to give it or nothing is heard. Put the sound file (wav, ogg or mp3) in the `Sounds/` folder of your mod; its name is the file name without the extension. The `sound` fields of allies, strikes and drops take the same name. Enemies do not hear it; use `sound` for that. Not played in previews. Interface version 9 |
+| `play` | `sound`, the name of a sound in your mod; `motion`, a registered motion; `by`, optional | `ok` | Plays it for the player. For `motion` see [Figures and Motions](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Figures_and_Motions.md); there `by` may also be an enemy. Interface version 16. `by` is the ally on the field that makes the sound, the same as `by` of `strike`; leave it out for the actor itself. In moments with no actor, such as `turn_end`, you have to give it or nothing is heard. Put the sound file (wav, ogg or mp3) in the `Sounds/` folder of your mod; its name is the file name without the extension. The `sound` fields of allies, strikes and drops take the same name. Enemies do not hear it; use `sound` for that. Not played in previews. Interface version 9 |
 | `next_to` | `target`; `cell`, `by` optional | `ok` | Only asks whether someone is adjacent, see [next_to](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#next_to) in Allies. Interface version 10 and up |
 | `trip_get` | `name` | `value`: `int` | Reads a number kept for this trip, 0 if never written. Same numbers as in [site functions](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#keeping-numbers-in-buttons-and-moments). Interface version 9 |
 | `trip_set` | `name`, `value` (integer) | ignore it | Writes a number kept for this trip. Interface version 9 |

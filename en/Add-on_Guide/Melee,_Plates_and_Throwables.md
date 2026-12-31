@@ -228,15 +228,15 @@ private static GameItem Plate()
 | 3 | Mitigation | Not used |
 | 4 | Protection | Times 15, a fixed amount taken off each hit. 1 takes off 15 |
 | 5 | Resilience | Not used |
-| 6 | Accuracy modifier | Only negative numbers count. −5 caps the player's hit chance at 95% |
-| 7 | Dodge modifier | Only negative numbers count. With −8, enemies always have at least an 8% chance to hit. It also decides the weight, see below |
+| 6 | Accuracy modifier | Only negative numbers count. −5 takes 5 points off the wearer's hit chance, shooting or striking |
+| 7 | Dodge modifier | Only negative numbers count. −8 takes 8 points off the wearer's dodge. If there is not enough dodge to take from, the shortfall is added to the hit chance of anyone attacking the wearer. It also decides the weight, see below |
 
 The dodge modifiers of all worn pieces add up to a weight tier:
 
 | Total | Tier | What it does |
 |---|---|---|
 | −3 to 0 | Light | No effect |
-| −7 to −4 | Medium | Cannot Sprint, and melee weapons in hand give 5 less dodge. Adds up to 30 more temporary HP in each room |
+| −7 to −4 | Medium | Cannot Sprint. Adds up to 30 more temporary HP in each room |
 | −8 or lower | Heavy | Cannot Sprint or dodge, moves slower and is easier to notice. Cannot be pushed, and takes half pain |
 
 The plate in the example has −5, so it is medium armor on its own.

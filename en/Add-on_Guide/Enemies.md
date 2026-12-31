@@ -38,6 +38,7 @@ static Row Zombie()
         { "name", "yourmod:zombie" },
         { "desc", "yourmod:zombie_desc" },
         { "picture", "yourmod:zombie" },      // Textures/Items/zombie.png
+                { "body", "yourmod:zombie" },         // an animated figure (interface 16); older versions draw the picture above
         { "hp", 90 },
         { "move", 3 },
         { "damage", 14 },
@@ -324,6 +325,8 @@ They go in `Textures/Items` in your mod. With `picture` set to `"yourmod:zombie"
 - **A bigger picture makes a bigger enemy.** Above 288×354 it covers the cells next to him, and the log warns you.
 - **Draw what he holds into the picture.** With your own picture, The Long Night no longer adds the weapon to his hand.
 
+To make him move limb by limb, with the weapon drawn by The Long Night, write `body`, see [Figures and Motions](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Figures_and_Motions.md).
+
 ## Placing him in a room
 
 The left side of `legend` is exactly one character. Letters, Chinese characters and symbols all work, emoji do not. The right side is the ID of an enemy you registered, or a name from the "Who `like` can copy" table below.
@@ -359,6 +362,9 @@ If `source` or `like` is wrong, the whole enemy is rejected. If any other field 
 | `name` | Name, a localization key; defaults to the copied enemy's |
 | `desc` | The line under the name when you point at him, a localization key; none if left out |
 | `picture` | Battle picture as "mod_id:picture", from Textures/Items in your mod; looks like the copied enemy if left out |
+| `body` | An animated figure: the name of a body from register_body; picture is then ignored and The Long Night draws the weapon. May be a function given gun (holds a gun), weapon (its kind) and plate (wears a plate), asked when he appears and when those change |
+| `body_width` | Body width in hundredths of a cell, without tail or held items; used for the aiming circle, cover and stray bullets; same as the copied enemy if left out (a person is 56, a rat 100) |
+| `body_height` | Body height in hundredths of a cell; taller than 125 crouches to 125 beside a box, and a box is 80 high; same as the copied enemy if left out (a person is 170, a rat 70) |
 | `hp` | HP on normal, 1 to 100000 |
 | `hp_expert` | HP on expert; defaults to hp |
 | `hp_master` | HP on master; defaults to the expert value |
@@ -377,6 +383,7 @@ If `source` or `like` is wrong, the whole enemy is rejected. If any other field 
 | `attitude` | What he does on seeing you: hostile attacks, territorial challenges first; neutral (trial) leaves you alone, and attacking one turns every neutral enemy in the room hostile |
 | `awake` | true: he comes for you as soon as you enter; false: he starts unaware |
 | `feels_pain` | false: he feels no pain |
+| `dash` | false: a rat copy does not dash away after biting |
 | `firm` | true: never surrenders, never flees from wounds or being alone |
 | `mute` | true: never calls out to others |
 | `pack` | Trial. Name of the pack he belongs to, any text: when one turns hostile, the whole pack does |

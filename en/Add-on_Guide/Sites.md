@@ -675,7 +675,8 @@ private static void TookFromCrate(Row ctx)
 ```
 
 - **Placing it**: put it in the `legend` of the site, or place it on a tile with the `locked_box` action in `room_setup`. It does not count as a `C` or `M` in the layout; those work as before.
-- **Opening it**: the player has to stand next to it, and opening the panel costs no AP. The outer layer is an access panel held by screws. The innermost one is a red lock; while it has power, nothing connected to it may be touched. The parts are placed at random for each box, and every panel can be solved.
+- **Opening it**: the player has to stand next to it, and opening the panel costs no AP. The outer layer is an access panel held by screws. The innermost one holds red locks; while a lock has power, nothing connected to it may be touched. The parts are placed at random for each box, and every panel can be solved.
+- **Two red locks**: the panel with the red lock has two of them, each on its own circuit, and both must be taken off to open it. A layer that rolls 2 or 3 steps has no room for two and gets one.
 - **`layers`**: with 1 layer there is only the panel with the red lock. With 2, the outer one opens first; the player takes its items and decides whether to go on.
 - **Mistakes and prying**: they destroy items in the current layer only, rounded up. A crowbar needs no other tool, but every try is noisy and may fail.
 - **The number of steps left** is not shown anywhere in the game. Do not give it away in your own text either.
@@ -688,7 +689,7 @@ private static void TookFromCrate(Row ctx)
 | Field | What to write |
 |---|---|
 | `name` | (required) Name, a localization key; also the title of the panel window |
-| `layers` | (required) Layers of locks from outside in, 1 or 2, one dictionary each: steps is [fewest, most] steps, 2 to 10; goods says how many items it rolls when opened: any uses the odds of an ordinary container, common, good, hot and jackpot take that tier, all from the room's loot table; items is a list of item ids that are always there. goods and items can both be left out. With two layers the outer one is an access panel held by screws, without power; the innermost is the red lock wired to a battery |
+| `layers` | (required) Layers of locks from outside in, 1 or 2, one dictionary each: steps is [fewest, most] steps, 2 to 10; goods says how many items it rolls when opened: any uses the odds of an ordinary container, common, good, hot and jackpot take that tier, all from the room's loot table; items is a list of item ids that are always there. goods and items can both be left out. With two layers the outer one is an access panel held by screws, without power; the innermost holds two red locks, each wired to a battery (one if the layer rolls 2 or 3 steps) |
 | `picture` | Picture of the box: one name, looked up the same way as picture in register_ground; the built-in red chest by default |
 | `steps_per_ap` | Steps you get for 1 AP, 1 to 6, default 2. Unused ones are lost at the end of the turn |
 | `screwdriver` | Item you need for screws and for the red lock, default screwdriver (a parts organizer also counts for it); "" for none |
@@ -1003,6 +1004,63 @@ private static void FollowTheCamp(Row site)
 - **People placed by budget**: with `budget`, The Long Night draws people from your list by threat and places them on the cells marked in `spots` and `budget_spots`. Your own enemies need a `cost`.
 - **Brutes**: you can write `grunts` already, but The Long Night has not released them, so nobody comes yet.
 
+## Buttons in the challenge window
+
+Interface version 14 and later. When the player clicks "Challenge" on the target board, your button can sit in the challenge window, left of the page controls, and open your own settings window.
+
+```csharp
+private static bool _saved, _draft;   // the saved setting and the one being edited
+
+public static void Register(Func<string, object> lookup)
+{
+    var button = (Action<string, string, Row, Action<Row>>)lookup("register_challenge_button");
+    if (button == null) return;   // interface version 14 and later
+    button("yourmod", "settings", new Row
+    {
+        { "name", "yourmod:settings" },
+        { "desc", "yourmod:settings_desc" },
+        { "sites", new[] { "nightrun.rat_storage", "yourmod.depot" } },   // the rat site and your own
+        { "closed", new Action<Row>(Closed) },
+    }, Clicked);
+}
+
+private static void Clicked(Row ctx)
+{
+    _draft = !_draft;   // open your own settings window here
+    Debug.Log("[yourmod] " + ctx["site"] + " " + ctx["difficulty"] + " " + _draft);
+}
+
+private static void Closed(Row ctx)
+{
+    // keep it only if the window was confirmed
+    if ((bool)ctx["confirmed"]) _saved = _draft;
+    else _draft = _saved;
+}
+```
+
+`register_challenge_button(string source, string name, Row options, Action<Row> clicked)`. Registering the same `source` and `name` again replaces the button. Fields of `options` (`challenge_button_fields` lists them):
+
+| Field | What to write | If missing |
+|---|---|---|
+| `name` | Text on the button, a localization key | Required |
+| `sites` | Which sites show it: a site ID or a list of them, The Long Night's own or ones a mod registered | Every site |
+| `desc` | Description in the tooltip, a localization key | Only the name and the mod's name |
+| `changed` | Function: the player switched difficulty in the window | Not told |
+| `closed` | Function: the challenge window closed | Not told |
+
+A bad `name` or `sites` rejects the whole button; any other bad field is just dropped. The `ctx` the three functions get:
+
+| Key | Type | What it is |
+|---|---|---|
+| `site` | `string` | Site ID |
+| `difficulty` | `string` | Difficulty selected in the window right now: `normal`, `expert` or `master`. Given as ticked even before "Confirm"; `normal` while the site's boss room has not been cleared |
+| `confirmed` | `bool` | Only in `closed`: `true` if closed with "Confirm", `false` any other way |
+
+- Buttons from several mods line up to the right and narrow together when they run out of room.
+- `changed` is called only when the difficulty really changes. `closed` is called once each time the window opens.
+- Your own window has to cover the challenge window and catch the mouse: the challenge window does not close by itself while yours is open.
+- `closed` also arrives when a save is loaded or the player returns to the main menu; do not touch anything in the store then.
+
 ## Drawing a route map
 
 - **Columns and rows**: both count from 0, up to 20. Stations, entries and exits cannot share a spot.
@@ -1149,6 +1207,40 @@ So do not open windows, write save data or hand out items in these functions. If
 - **If your function throws**: it is logged and not called again on this trip. What it already did stays, and the site keeps working. If it throws during registration, the site is accepted without that function.
 - **At most 500 actions per call.** Past that it is stopped. An endless loop that calls no action freezes the game, and The Long Night cannot stop it.
 - **Several functions on one moment** are called in the order you registered them.
+
+## Boxes and barrels in the low view
+
+When the player picks an enemy to shoot or strike, the view drops to eye level. Your pictures show up without any registration, as standing sheets of paper. Use `register_solid` to say which part of the picture is the front and which is the top, and the thing gets thickness. Interface version 17.
+
+```csharp
+private static void RegisterCrate()
+{
+    var solid = ModHelper.Lookup<Action<string, string, Row>>("nightrun", "register_solid");
+    if (solid == null) return;                       // Interface version 17
+    solid("yourmod", "yourmod:crate", new Row
+    {
+        { "front", new[] { 5, 13, 37, 19 } },        // The front in the picture: left, top, width, height
+        { "top", new[] { 9, 1, 32, 12 } },           // The top in the picture
+        { "high", 60 }, { "deep", 70 },              // 0.6 tiles high, 0.7 tiles deep
+    });
+}
+```
+
+The second argument is the picture, written as "mod ID:picture name". A thing with several pictures (a crate shut and open) needs one call per picture.
+
+| Field | What to write | If omitted |
+|---|---|---|
+| `front` | Which part is the front: `[left, top, width, height]` in pixels, at the original size of 48 per tile. For pictures saved enlarged, count as if shrunk back. | Required. |
+| `shape` | `box`; `round`, an eight-sided barrel; `board`, a thin panel that keeps its direction, for signs and screens. | `box`. |
+| `top` | Which part is the top. For `round`, the round opening; not used by `board`. | Filled with the colors of the front's top row. |
+| `side` | Which part is the side, `box` only. | The front is used. |
+| `rise` | What still stands on top: flames in a barrel, a lamp on a cabinet. Not used by `board`. | Nothing. |
+| `high` | Height in percent of a tile, 5 to 300. | 80. |
+| `wide` | Width in percent of a tile, 5 to 300. | 90. |
+| `deep` | Depth in percent of a tile, 5 to 100. Not used by `board`. | 90. |
+| `glow` | `true`: stays bright in the dark, for lamps and screens. | Darkens with the room. |
+
+`solid_fields` returns these fields in code, as "field name → description".
 
 ## Names you cannot change after release
 
@@ -1695,6 +1787,7 @@ register_site_moment(string source, string name, string siteId, string moment, D
 | `options` | Buttons in the dialog, one dictionary each, at most 5, same format as choices in register_event |
 | `look` | The portrait: an image of your mod, or the name of a base game customer portrait such as maleScav1 |
 | `piece` | Battle picture as "mod_id:picture", from Textures/Items in your mod; looks like enemy if left out |
+| `body` | An animated figure, same format as body in register_enemy; piece is then ignored. Follows enemy if left out |
 | `sites` | Which sites he can come to, a list of site ids; every site if left out |
 | `jobs_a_trip` | How many jobs can be handed in to him per trip, 1 to 10, default 1; after that he offers no more on this trip |
 | `weight` | How common he is, 1 to 1000, default 1; weighed against others of the group |
@@ -1767,6 +1860,7 @@ One room in `rooms`:
 | Key | Moment | What it is |
 |---|---|---|
 | `site` | all | Site id |
+| `map` | all | Id of the route map used on this trip, as written in the site's maps |
 | `moment` | all | Name of this moment |
 | `preview` | all | true = a preview (scouting or validation); do not open windows or write saves |
 | `day` | all | Day number when the trip started |
@@ -1839,7 +1933,7 @@ An action is a `Func<Dictionary<string, object>, Dictionary<string, object>>`: p
 - **`extra_people`**: several calls for one room add up; each adds 1 to 20.
 - **`wary`**: people who have not noticed the player, or who would challenge first, are hostile from the start. Those waiting to trade, `w`, are not affected.
 - **`dark`**: people in the room notice the player from 1 tile less, and the optimal range of every gun is 1 tile shorter. The player's gun keeps its range with a light on.
-- **`add_rep`**: in `trip_end` it is added at once and `added` is what was really added. Elsewhere it is kept until the trip is settled and returns `ok`. `faction` is one of the five keys of `standing`. `n` is 1 to 1000, or -1 to -1000. `name` is written as `"mod ID:key"`.
+- **`add_rep`**: in `trip_end` it is added at once and `added` is what was really added. Elsewhere it is kept until the trip is settled and returns `ok`. `faction` is one of the five keys of `standing`. `n` is 1 to 1000, or -1 to -1000; 0 changes nothing and only adds the line to the results window. `name` is written as `"mod ID:key"`.
 - **`log`** writes `[yourmod.depot] your text`. Runs ahead of time add "（预先看）" (preview) before your text, and the dry run at registration writes nothing.
 
 To list what a moment offers from code, use `site_moment_fields`. Pass the name of the moment; it returns name → description.

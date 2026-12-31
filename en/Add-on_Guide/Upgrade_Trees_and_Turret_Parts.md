@@ -2,7 +2,7 @@
 
 This page shows how to register an upgrade tree for an item, and how to add upgrades, board extensions and parts to The Long Night's Portable Turret. Available from interface version 12.
 
-**When to use it**: you want an item to be upgraded step by step in the shop with electronics, or you want to add something to the turret. To only change the numbers of a gun, see [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md).
+**When to use it**: you want an item to be upgraded step by step in the shop with materials, or you want to add something to the turret. To only change the numbers of a gun, see [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md).
 
 **What you get**: double-click your drill in the shop and an upgrade window opens with two nodes, Motor and Drill Bit. Click Motor to put electronics in; when there are enough, it goes up a level.
 
@@ -262,7 +262,7 @@ Put the Buzzer into the part board, take the turret out and place it. While cont
 ## How it works
 
 - Upgrading happens in the shop only. During a Night Run a double-click opens the window to look at, without upgrading.
-- An item without a window of its own opens the upgrade window on double-click, or when electronics are dragged onto it. An item with its own window opens it only by dragging electronics.
+- An item without a window of its own opens the upgrade window on double-click, or when a material it needs is dragged onto it. An item with its own window opens it only by dragging a material.
 - Levels are stored on the item. They stay when the mod is removed and work again when it is back.
 - Your code receives the level of an upgrade in `on_upgrade`.
 - Only one upgrade of a fork works; the player switches by clicking another one. The Long Night does not call you on a switch, and there is currently no way to read which one is picked.
@@ -294,8 +294,8 @@ register_upgrade(string source, string tree, string name, Dictionary<string, obj
 |---|---|---|
 | `name` | Name, a localization key. | Required. |
 | `desc` | Description: a localization key, or `[key, numbers...]`. | No description. |
-| `material` | `common`, `rare` or `hypertech` electronics. | `common`. |
-| `need` | Electronics per level, 1 to 20. | 1. |
+| `material` | What it takes: `common`, `rare` or `hypertech` electronics, or any item ID. For two materials write `[[item, count], [item, count]]`; `need` is then ignored. | `common`. |
+| `need` | Items per level, 1 to 20. | 1. |
 | `levels` | Number of levels, 1 to 20. | 1. |
 | `after` | What it comes after; all are required. A list of upgrade names, each at its top level; write `{ upgrade, level }` to ask for fewer levels, and a nested list where any one of several is enough. Upgrades of other mods are `"mod_id:name"`. | Open from the start. |
 | `fork` | Fork name. Of the upgrades sharing it only one works. Another mod's fork is `"mod_id:name"`. | Not in a fork. |

@@ -167,10 +167,13 @@ A field marked "may be a function" also takes a `Func<Row, object>`. The functio
 | `name` | Name, a localization key. | Required. Without it the whole entry is refused. |
 | `picture` | Picture on the battlefield. May be a function, to switch pictures by its states. | Required. Without it the whole entry is refused. |
 | `desc` | Description, a localization key. May be a function. | No description. |
+| `body` | An animated figure, see [Figures and Motions](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Figures_and_Motions.md). With it, `picture` is not drawn. May be a function. Interface version 16 and up. | `picture` is drawn. |
+| `body_width` | Body width in hundredths of a cell, 10 to 300, without tail or held items. Used for the aiming circle, cover and stray bullets. Interface version 16 and up. | Same as a person, 56. |
+| `body_height` | Body height in hundredths of a cell, 10 to 300. Anyone taller than 125 crouches to 125 beside a box; a box is 80 high. Interface version 16 and up. | Same as a person, 170. |
 | `icon` | Small picture for the bottom bar, also drawn on the battlefield when `picture` is unusable. | `picture` scaled down. |
 | `hp` | Health, 1 to 1000000. May be a function, asked once when it is placed. | 10. |
 | `armor` | Armor worn, one or a list: `light`, `standard`, `special`, `heavy`, `old`, `lining`, or your own `{ prot, eff, dur, max, temp }`: protection, efficiency in percent, durability, full durability, temporary health. Write at least one of `dur` and `max`, above 0, or the field is dropped. May be a function. | No armor. |
-| `armor_plain` | `true`: armor only blocks damage. No weight class, no temporary health from medium armor, no change to hit chance limits. | Armor works as usual. |
+| `armor_plain` | `true`: armor only blocks damage. No weight class, no temporary health from medium armor, no change to hit chance or dodge. | Armor works as usual. |
 | `dodge` | Constant dodge in points, -100 to 100. May be a function. | 0. |
 | `ap` | AP given each turn. May be a function. | Same as the hero. |
 | `ap_keep` | `true`: unspent AP carries over to the next turn. May be a function. | It is cleared. |
@@ -436,11 +439,13 @@ A wrong `name`, `who`, `state`, `items` or `pick` refuses the whole button. A wr
 | `others` | `true`: also shows on things other mods laid. | Only on your own. |
 | `group` | Group name, a localization key. Buttons of one mod with the same group [share one button](#grouping-and-placing-buttons). | A button of its own. |
 | `group_icon` | Picture of the group button; write it on the first button of the group. | A built-in lightning picture. |
-| `place` | `leave`: next to the Leave button at the bottom left. | With the gear skills. |
+| `place` | Trial. `left`, `middle` or `right`: bottom left, bottom middle or bottom right, see [Grouping and placing buttons](#grouping-and-placing-buttons). Interface version 12. | `middle`. |
 | `side` | (Also with `unit` in `on`.) Who can be picked: `foe`, `ally`, `ours` (hero and allies) or `any`. | `foe`. |
 | `range` | Farthest pick in tiles. May be a function. | Unlimited; with `pick` = `thing`, adjacent only (diagonals included). |
 | `sight` | `false`: people and tiles out of sight can be picked too. | Must be visible. |
 | `fallen` | `true`: the fallen can be picked too. | They cannot. |
+| `camera` | The view once someone is picked: `shoulder`, over the hero's shoulder with the aiming circle; `high`, a higher view with you and everyone the function's `strike` would hit in frame; `side`, the two of you from the side. Only with `pick` = `unit`; `shoulder` and `high` also need a gun in hand. Interface version 17. | No change. |
+| `keeps_target` | `true`: the enemy already selected stays selected afterwards, as when reloading. Only with `pick` = `none`. Interface version 17. | The selection is dropped. |
 | `ap` | AP cost. May be a function. | 1. |
 | `stamina` | Stamina cost. May be a function. Only the hero has stamina: leave this out of an ally's button, or it can never be pressed. | 0. |
 | `noise` | How loud, as `noise` of `sound`. May be a function. | Silent. |
@@ -456,13 +461,14 @@ Many buttons crowd the bar. `group` folds several into one: clicking it opens a 
 ```csharp
 row["group"] = "yourmod:support";       // also the name shown when pointing at the group
 row["group_icon"] = "yourmod:radio";    // on the first button of the group
-row["place"] = "leave";                 // next to the Leave button
+row["place"] = "left";                  // bottom left
 ```
 
 - The group button shows only the picture, no name.
 - A group with no available button is not drawn; with one left it is still a group.
-- There is room for two next to Leave across all mods (a group counts as one); the rest go back after the gear skills. A group is placed by the `place` of its first button.
-- `place` only applies to hero buttons. Ally buttons can be grouped but not moved.
+- `place` (trial, interface version 12) picks which block at the bottom of the map holds the button, for hero and ally buttons alike: `left` sits to the right of the backpack and Leave column, two per column, top to bottom then left to right; `middle` (the default) is the centre, after the gear skills for the hero and after Move for an ally; `right` sits to the left of the Undo and intent column, two per column, top to bottom then right to left. The older `leave` means `left`.
+- Buttons keep registration order, with no limit on either side. When the screen runs out of width, the left and right blocks stack higher.
+- A group counts as one button and is placed by the `place` of its first button.
 
 ### Buttons on things
 
@@ -828,6 +834,7 @@ Register a kind of thing that stays on tiles (gas, traps, cover) with `register_
 | Field | What to write |
 |---|---|
 | `name` | (required) Localization key, the name players see |
+| `desc` | Trial, item, cover and tall only. Localization key of an extra line in the box shown when the mouse is over it |
 | `form` | patch, an area on the floor (default); item, an object on the floor; cover, waist high, blocks the way and bullets but not sight; tall (trial), taller than a person, blocks sight too |
 | `picture` | Picture name. Your mod's pictures are searched first, then The Long Night's; item:item ID uses the picture of that item. A patch can have one too (trial): it is laid on the floor at its own size, 48 pixels to a tile; for patches that join up, add 47 pictures named with _ and the sum of the neighbours: up 1, up right 2, right 4, down right 8, down 16, down left 32, left 64, up left 128, where a diagonal only counts when both tiles beside it are there. Trial: it can also be a list of names (new[] { "scrap_a", "scrap_b" }); one is picked by the tile position, the same one every time, and with four or more no two neighbouring tiles look alike. A list is never joined up. A small square if left out; a patch is only coloured |
 | `color` | Colour of a patch, written like #7FBF3F, pale green if left out. Not painted when a patch has only a picture |
@@ -840,6 +847,7 @@ Register a kind of thing that stays on tiles (gas, traps, cover) with `register_
 | `spare` | Who the blast leaves out: hero, ours; everyone is hit if left out |
 | `leave` | When you leave the room: gone, it disappears (default); stay, it is still there when you return |
 | `avoid` | Trial, patch only. true: enemies it would hurt walk around it and step in only when there is no other way; they ignore it and walk through if left out |
+| `stands` | Trial, patch only. true: the picture is something standing up (a chair, a lamp post, a sign) and is drawn with a shadow; if left out it lies flat on the floor (a rug, a pallet) and has none. cover and tall always have one |
 | `width` | Trial, cover and tall only. How many tiles wide it is, 1 (default) or 2, see "Cover two tiles wide" below |
 | `sturdy` | Trial, cover only. true: the enemy card that blasts cover away cannot remove it, same as crates, use it for things that can be searched; one blast removes it if left out |
 | `topple` | Trial, tall only. It can be pushed or shot over, a dictionary, see "Things that topple" below; it cannot topple if left out |

@@ -19,8 +19,10 @@ Written for The Long Night 0.3.10.1 (interface version 11).
 | Make an enemy for your own site, or a new kind of attack | Registering | [Enemies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md) |
 | Let your own code decide how enemies fight each turn | Registering | [Let your code decide how enemies fight](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#let-your-code-decide-how-enemies-fight) |
 | Add a companion, pet or machine, controlled by the player or acting by itself | Registering | [Allies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md) |
+| Make your enemies and allies move limb by limb, and write motions of your own | Register | [Figures and Motions](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Figures_and_Motions.md) |
 | Add a rat trait, inherited or grown from food | Registering | [Give rats new traits](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#give-rats-new-traits) |
 | Give an item an upgrade tree, or add upgrades and parts to the turret | Registering | [Upgrade Trees and Turret Parts](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Upgrade_Trees_and_Turret_Parts.md) |
+| Make hold-W explanations for your guns and buttons | Registering | [Ponder](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Ponder.md) |
 | Keep some items when the player goes down, for example in a hidden pouch | Registering | [Keep items when the player goes down](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md#keep-items-when-the-player-goes-down) |
 | Read a gun's Night Run numbers, or find out whether the player is on a Night Run | Queries | [Queries and Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md) |
 | Find out why a registration did nothing | | [Log Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Log_Messages.md) |
@@ -498,12 +500,12 @@ The pierce line in the hit preview shows the likeliest person and the chance; th
 
 ## Make a gun that runs on energy cells
 
-The energy cell in the gun is the magazine, and reloading swaps the cell. All four vanilla energy cells work.
+The energy cell in the gun is the magazine, and reloading swaps the cell. All four vanilla energy cells work. Cells from other mods work in cell-fed guns, shock weapons and the turret with no registration, as long as they carry the vanilla tags `power_source_item`, `power_source_item_energy` (current charge) and `power_source_item_max_energy` (full charge). When you make a cell, call `PowerHelper.InitPowerSourceItem(item, fullCharge, 10)` and it gets all of them.
 
 **Step 1**: use caliber 7301 and make the magazine slot accept cells.
 
 ```csharp
-private static readonly HashSet<string> Cells = new HashSet<string> { "energy_credit", "energy_credit_ext", "energy_credit_breeder", "energy_credit_dis" };
+private static bool IsCell(GameItem it) => it.IsTag("power_source_item") && it.GetTagReadonly("power_source_item_max_energy").GetInt() > 0;
 
 private static GameItem CellPistol()
 {
@@ -517,7 +519,7 @@ private static GameItem CellPistol()
     AudioHelper.InitPistol(item);
     // firepower, style, reliability, recoil control, ergonomics, accuracy, caliber
     GunHelper.InitGun(item, 40, 50, 80, 50, 70, 60, 7301);
-    w.Item4.mayInventoryAddItemFunc = (it, inv) => Cells.Contains(it.identifier) && GeneralHelper.IsItemOwned(it);    // The magazine slot takes energy cells only
+    w.Item4.mayInventoryAddItemFunc = (it, inv) => IsCell(it) && GeneralHelper.IsItemOwned(it);    // The magazine slot takes energy cells only
     GunModHelper.EnableStockSlot(w.Item2);
     GunModHelper.EnableRailSlot(w.Item3);
     GunModHelper.EnableUnderbarrelSlot(w.Item5);
@@ -558,6 +560,7 @@ The shots in a cell are its energy divided by the energy per shot, rounded down:
 | Energy Cell (Mk. II) `energy_credit_ext` | 250 | 50 shots | 25 shots (10 each) |
 | Self Charging Energy Cell `energy_credit_breeder` | 100 | 20 shots | 8 shots (12 each) |
 | Disposable Battery `energy_credit_dis` | 1000 | 200 shots | 83 shots (12 each) |
+| Another mod's cell, for example 500 | 500 | 100 shots | 41 shots (12 each) |
 
 Enemies have no cells, so they never carry a gun that runs on them. These guns also leave no casings.
 
@@ -1463,15 +1466,15 @@ private static GameItem Plate()
 | 3 | Mitigation | Not used |
 | 4 | Protection | Times 15, a fixed amount taken off each hit. 1 takes off 15 |
 | 5 | Resilience | Not used |
-| 6 | Accuracy modifier | Only negative numbers count. −5 caps the player's hit chance at 95% |
-| 7 | Dodge modifier | Only negative numbers count. With −8, enemies always have at least an 8% chance to hit. It also decides the weight, see below |
+| 6 | Accuracy modifier | Only negative numbers count. −5 takes 5 points off the wearer's hit chance, shooting or striking |
+| 7 | Dodge modifier | Only negative numbers count. −8 takes 8 points off the wearer's dodge. If there is not enough dodge to take from, the shortfall is added to the hit chance of anyone attacking the wearer. It also decides the weight, see below |
 
 The dodge modifiers of all worn pieces add up to a weight tier:
 
 | Total | Tier | What it does |
 |---|---|---|
 | −3 to 0 | Light | No effect |
-| −7 to −4 | Medium | Cannot Sprint, and melee weapons in hand give 5 less dodge. Adds up to 30 more temporary HP in each room |
+| −7 to −4 | Medium | Cannot Sprint. Adds up to 30 more temporary HP in each room |
 | −8 or lower | Heavy | Cannot Sprint or dodge, moves slower and is easier to notice. Cannot be pushed, and takes half pain |
 
 The plate in the example has −5, so it is medium armor on its own.
@@ -1898,6 +1901,7 @@ Words you can use in `tip_args`. For a tooltip that reads "Costs {0} AP. Click f
 | `ground` | true or false | false | The player picks a line on the ground, not a person. Cannot be combined with the two fields above |
 | `min_spread` | integer 0 to 90, or a setting name | No minimum | Shots scatter at least this many degrees to each side |
 | `lists_targets` | true or false | false | The hit preview lists who each shot goes to |
+| `camera` | `"shoulder"`, `"high"`, `"side"` or `"none"` | `"shoulder"` | The view after the first click on an enemy: over the hero's shoulder with the aiming circle; a higher view with you and everyone aimed at in frame; the two of you from the side; no change. Modes with `ground`, shotguns and grenades never change the view. Interface version 17 |
 
 ### Working with The Long Night's rules
 
@@ -2352,8 +2356,23 @@ Moment("rush", "downed", null, ctx =>
 If the player has 1 AP left and downs an enemy, they have 2. It can go above the usual 3 per turn.
 
 - Enemies who bleed out or are hit by each other count too. `by` tells who did it. `gun` tells which gun was used (interface version 9 and up).
-- Stamina cannot be given back. There is no action for it.
 - If an enemy goes down while the enemies are acting, the point does not last until the player's turn, because AP is dealt out again then.
+
+### Walking raises the alert bar 30% less
+
+```csharp
+Line("quiet_steps", "alert_gain", new Row { { "side", "you" }, { "seg", "mul" }, { "ways", new[] { "alert_near" } } }, 70);    // 70 means 70% is left
+```
+
+Walking up to an enemy who has not spotted the player used to add 2 to 6 Alert; now it adds seven tenths of that. Fractions are kept on the bar until they make a whole cell, and the move preview counts them. Leave out `ways` to cut every cause by 30%; the clock line then reads "+0.7 per turn". Interface version 14.
+
+### 1 Stamina back at the start of every turn
+
+```csharp
+Moment("second_wind", "turn_start", null, ctx => Do(ctx, "add_stamina", new Row { { "amount", 1 } }));
+```
+
+The player gets 1 Stamina when their turn starts, up to the maximum, with no food or water cost. Call `tell` as well to write a line in the combat log. Interface version 14.
 
 ### Noisy steps on long moves
 
@@ -2565,8 +2584,12 @@ Returning `null` or an empty dictionary changes nothing. If both `pct` and `num`
 | `wear` | Maintenance lost by firing | `mul` | None | Yes | |
 | `max_hp` | Maximum health, the player and allies only. Worked out again only on entering a room or using steroid serum, and for an ally when it is placed | `add` | None | No | 999 |
 | `max_stamina` | Maximum stamina, player only | `add` | None | No | 999 |
+| `alert_gain` | Cells the alert bar rises, at least 0. Interface version 14 | `add`, `mul` | All `alert_` situations | No | 20 |
+| `stamina_gain` | Stamina regained on entering a room or by Breathe. Interface version 14 | `add`, `mul` | `regain_room`, `regain_breathe` | No | 999 |
 
 - **Things that are free**, such as a free aim or reload, stay free. `ap` and `stamina` do not make them cost anything.
+- **`alert_gain`**: adds apply first, then multipliers. A rise that was 0 to begin with is not asked. Fractions are kept, one pool per room, until they make a whole cell; leaving the room or loading a save keeps them. Only rises are changed: falling Alert and cells already filled are untouched; at 0 the bar never rises, but enemies who see the player or hear gunfire still spot them. Whose number it is: the walker for walking, the unit you are controlling for actions on your turn, the player for the clock and for a missing comrade, so `side` set to `you` covers the clock. Item descriptions still give the base number. `row` is not shown anywhere.
+- **`stamina_gain`**: changes the base amount (3 both on entering a room and for Breathe), rounds down after multiplying, and only then applies the hunger and thirst cuts: a hungry or thirsty player still gets 1, a starving or dehydrated one gets nothing. The food and water cost is unchanged. It does not change what energy drinks or frozen food restore. `row` is not shown anywhere.
 - **Single and 3-Round Burst** also get `shots`. A fire function that fixes its own number of shots does not.
 
 ### What the situations mean
@@ -2595,6 +2618,16 @@ Returning `null` or an empty dictionary changes nothing. If both `pct` and `num`
 | `my_charge` | The player charges |
 | `card_walk` | An enemy moves according to the intent card shown |
 | `foe_walk` | An enemy without an intent card moves or charges, or shifts between two shots |
+| `alert_near` | Alert: stopping beside someone who has not spotted you, or passing by them |
+| `alert_pry` | Alert: forcing a lock or a shutter, bashing a door, raising shutters with a switch |
+| `alert_miss` | Alert: missing someone who has not spotted you; someone sees a comrade hit but not you |
+| `alert_lure` | Alert: thrown junk, thrown casings, the laser dot, an enemy done opening an empty gift box |
+| `alert_smoke` | Alert: an enemy sees the smoke you threw |
+| `alert_missing` | Alert: an enemy finds someone missing |
+| `alert_clock` | Alert: the rise every turn (calm, someone down, in combat) |
+| `alert_mod` | Alert: raised by another mod |
+| `regain_room` | Stamina: regained on entering a room |
+| `regain_breathe` | Stamina: regained by Breathe |
 
 ### What the function can read
 
@@ -2619,6 +2652,7 @@ What each number gives on top:
 | `dodge`, `pain_pct`, `max_hp`, `max_stamina` | No | None |
 | `ap`, `stamina` | No | `way`, `item`, `act` |
 | `cells` | No | `way`, `now` |
+| `alert_gain`, `stamina_gain` | No | `way`, `amount` |
 | `kick` | No | `item`, `pull` |
 | `shots` | No | `item`, `hand`, `mode`, `loaded`, `per` |
 | `wear` | No | `item` |
@@ -2636,7 +2670,7 @@ What each number gives on top:
 | `pellets` | `int` | How many pellets hit. 0 when it is not a shotgun |
 | `sneak` | `bool` | Whether this is a Sneak Attack |
 | `crit_pct` | `int` | Critical multiplier in percent, 100 without a critical |
-| `part_pct` | `int` | Multiplier of the body part aimed at, in percent, 100 without one |
+| `part_pct` | `int` | With a body part chosen, multiplier of the part this bullet hit, in percent; 100 without one |
 | `dodged` | `bool` | Whether the target dodged the blast. Meaningful only for `shell` |
 | `hand` | `int` | Which hand: 0 left, 1 right, -1 not in hand |
 | `mode` | `string` | Fire mode ID, such as `"Burst"` or `"yourmod.two_shots"` |
@@ -2645,6 +2679,7 @@ What each number gives on top:
 | `pull` | `int` | Shots in this action |
 | `act` | `string` | Which action, see the next table. An empty string when it is neither a skill nor melee |
 | `now` | `int` | Tiles so far, before your modifier |
+| `amount` | `int` | The base number of cells or points, before any add or mul |
 
 Values of `act`:
 
@@ -2674,7 +2709,7 @@ When a preview shows what would happen from another tile, `distance` and the `x`
 
 - **`guns`**: only on the `hero` in `ctx`. The guns in the player's two hands, each a [dictionary of a gun](#dictionary-of-a-gun) plus `hand`, `loaded` (rounds in the magazine) and `mode` (fire mode). Interface version 9.
 - **`masked`**: `bool`, only on the `hero` in `ctx`. Whether the player is wearing a headscarf that still has durability. Interface version 10.
-- **Outside a room**: `max_hp` and `max_stamina` are also asked on the route map, and `who` then has only `ours`, `hero`, `pain` and `states`.
+- **Outside a room**: `max_hp` and `max_stamina` are also asked on the route map, and `regain_room` of `stamina_gain` is asked just before entering a room. `who` then has only `ours`, `hero`, `pain` and `states`, and `ctx` has no `round` or `room`.
 - **In `before_down`**: there is no `hp` or `pain`.
 - **When the person is not known**: `who` has only `ours` and `hero`. If your function covers both sides, check `ContainsKey` before reading other keys.
 
@@ -2894,7 +2929,7 @@ For `target`, write a person's number, or the dictionary from `who` or `look`. W
 
 | Action | Input | Returns | What it does |
 |---|---|---|---|
-| `look` | Nothing | `units`: `Row[]` | Looks at everyone in the room, see the table below |
+| `look` | Nothing | `units`: `Row[]`; `["alert"]`, `["alert_max"]` | Looks at everyone in the room, see the table below. When the room has an alert bar, also gives the current and total cells (interface version 14); without a bar the two keys are absent |
 | `roll` | `chance` out of a thousand, 0 to 1000 | `yes`: `bool` | Rolls a chance. 300 is 30% |
 | `sound` | `x`, `y`, `noise` | `ok` | Makes a noise on a tile. `noise` is explained below |
 | `get_state` | `name`, `target` or `gun` | `has`: `bool`; `vars`: dictionary | Whether a state is on, and its fields. Without the state, `vars` is empty |
@@ -2905,6 +2940,7 @@ For `target`, write a person's number, or the dictionary from `who` or `look`. W
 | `lose_hp` | `amount` 0 to 9999, `target` | `ok`: `bool` | Takes health off, ignoring armor. At 0 the person goes down as usual |
 | `add_pain` | `amount` -9999 to 9999, `target` | `done`: `int`, the actual amount | Adds pain; negative takes it off |
 | `add_ap` | `amount` -99 to 99, `target` | `done`: `int`, the actual amount | Adds AP; negative takes it off, down to 0. Works on the player and allies, returns 0 for enemies |
+| `add_stamina` | `amount` -999 to 999, `target` | `done`: `int`, the actual amount | Adds Stamina; negative takes it off, down to 0, up to the maximum. Only the player has Stamina, returns 0 for anyone else. No food or water cost, writes nothing to the log. Interface version 14 |
 | `break_attack` | `target`; `wind_up`, `bool`, false when left out | `ok`, and `why` when it was not stopped | Stops an enemy's attack for this round, see below |
 | `turn_hostile` | `target`, or `all` set to true | `ok`, and `why` when nobody turned | Trial. Turns an enemy hostile, along with his pack or, if he is `neutral`, every other `neutral`; `all` means everyone standing in the room. Interface version 10 |
 | `revive` | `hp`, 1 to maximum health, 1 if omitted | `ok`: `bool` | Leaves the one going down with this much health. Only in `before_down` |
@@ -2914,7 +2950,7 @@ For `target`, write a person's number, or the dictionary from `who` or `look`. W
 | `take_back` | `target` | `ok`, `who`, `ap` | Takes an ally back, see [take_back](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#take-back) |
 | `strike` | `target`, `damage` and more | `ok`, `hit`, `lost`, `down` or `why` | Hits an enemy once, see [strike](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#strike) |
 | `shift` | `how`, `target` and more | `ok`, `cells`, `stop` and more | Moves a person, see [shift](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#shift) |
-| `play` | `sound`, the name of a sound in your mod; `by`, optional | `ok` | Plays it for the player. `by` is the ally on the field that makes the sound, the same as `by` of `strike`; leave it out for the actor itself. In moments with no actor, such as `turn_end`, you have to give it or nothing is heard. Put the sound file (wav, ogg or mp3) in the `Sounds/` folder of your mod; its name is the file name without the extension. The `sound` fields of allies, strikes and drops take the same name. Enemies do not hear it; use `sound` for that. Not played in previews. Interface version 9 |
+| `play` | `sound`, the name of a sound in your mod; `motion`, a registered motion; `by`, optional | `ok` | Plays it for the player. For `motion` see [Figures and Motions](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Figures_and_Motions.md); there `by` may also be an enemy. Interface version 16. `by` is the ally on the field that makes the sound, the same as `by` of `strike`; leave it out for the actor itself. In moments with no actor, such as `turn_end`, you have to give it or nothing is heard. Put the sound file (wav, ogg or mp3) in the `Sounds/` folder of your mod; its name is the file name without the extension. The `sound` fields of allies, strikes and drops take the same name. Enemies do not hear it; use `sound` for that. Not played in previews. Interface version 9 |
 | `next_to` | `target`; `cell`, `by` optional | `ok` | Only asks whether someone is adjacent, see [next_to](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#next_to) in Allies. Interface version 10 and up |
 | `trip_get` | `name` | `value`: `int` | Reads a number kept for this trip, 0 if never written. Same numbers as in [site functions](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#keeping-numbers-in-buttons-and-moments). Interface version 9 |
 | `trip_set` | `name`, `value` (integer) | ignore it | Writes a number kept for this trip. Interface version 9 |
@@ -3185,6 +3221,157 @@ Nothing in the log, but something is wrong:
 | The hit preview has no row for the modifier | The collapsed preview has no breakdown; hold Left Shift. Damage modifiers have no row there, so look at the damage itself. After firing, the shot report has the row |
 | `tell` shows nothing | Your localization table has no key made of the moment's name plus `.log` or `.float` |
 | The state is gone on the next trip | `trip` lasts one trip. Put it on again in `turn_start`, as in [step 2](#step-2-3-only-while-carrying-a-charm) |
+
+# Ponder
+
+Hold W while pointing at something and The Long Night plays a short explanation: a small room where a few real actions happen under the real rules, with a few lines of text. You can register your own for your guns, buttons and enemies. Interface version 15 and later.
+
+**What you end up with**: when the player points at your thing, the tooltip has an extra grey line "Hold W: Ponder", and holding W plays it. It is also listed in the handbook's Ponder chapter, where clicking the title opens it.
+
+## Make one: the double tap
+
+You need a registered gun and a fire mode first, see [Fire Modes](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Fire_Modes.md).
+
+```csharp
+static Row Tap()
+{
+    return new Row
+    {
+        { "title", "yourmod:ponder_tap" },
+        { "on", new[] { "item:yourmod.rifle" } },     // hold W while pointing at this gun
+        { "you", new Row { { "gun", "yourmod.rifle" }, { "mode", "yourmod.tap" } } },
+        { "foes", new Row { { "dummy", new Row { { "at", new[] { 4, 1 } }, { "hp", 500 } } } } },
+        { "steps", new[]
+            {
+                new Row { { "say", "yourmod:ponder_tap_1" }, { "at", "hand.mode" } },
+                new Row { { "do", "shoot" }, { "to", "dummy" }, { "want", "11" }, { "as", "s1" } },
+                new Row { { "say", "yourmod:ponder_tap_2" }, { "at", "dummy.hp" } },
+            }
+        },
+    };
+}
+```
+
+Register it inside `ModHook.OnModItemDirectoryInit`:
+
+```csharp
+var ponder = (Action<string, string, Row>)lookup("register_ponder");
+if (ponder == null) return;   // interface version 15 and later
+ponder("yourmod", "tap", Tap());
+ponder("yourmod", "support", Support());
+```
+
+`lookup` here is `name => ModHelper.Lookup<Delegate>("nightrun", name)`.
+
+The text goes in your own localization files; in code you write it as "mod ID:key":
+
+```
+ponder_tap,"Double tap"
+ponder_tap_1,"Double tap: one pull of the trigger fires two shots for {s1.cost} AP."
+ponder_tap_2,"The first shot took {s1.dealt} HP."
+```
+
+`{s1.cost}` is replaced by the number worked out by the step named `s1`. Numbers follow the player's current settings, so don't type them in.
+
+## Show your button
+
+Write `button:name` in `do` and the button you registered with `register_action` is pressed, along the same path as in a real fight. Write `button:name` in `on` and holding W on that button in the battle screen opens this explanation. Items in the small menus that open when you click a person or a thing are not recognized. For a complete example see `Support` in the sample mod's [GuidePonder.cs](https://raw.githubusercontent.com/Eric-szh/nightrun/main/sample_mod/GuidePonder.cs).
+
+In an explanation your button's functions cannot see what the player really carries or how much money they have. If your button checks for an item or money, write `carried` and `cash` in `you`:
+
+| Written as | Meaning |
+|---|---|
+| `"carried", new Row { { "yourmod.module", 1 } }` | Carrying 1 of this module |
+| `"carried", new Row { { "yourmod.cell", new Row { { "uses", 30 } } } }` | Carrying 1, with 30 uses left |
+| `"cash", 200` | Has 200 credits |
+
+## Fields of an explanation
+
+`register_ponder(source, id, a table)`. Registering the same `id` again replaces it. A missing required field, or a wrong value in `you`, `foes` or a step, rejects the whole explanation; a wrong `group`, `on`, `order`, `slow`, `off` or `right` only drops that field, and a misspelled field name is ignored. All are written to the log. `ponder_fields` lists every field with its description.
+
+| Field | What to write | If left out |
+|---|---|---|
+| `title` | Title, a localization key | Rejected |
+| `steps` | Step by step, a list of dictionaries | Rejected |
+| `on` | What opens it when pointed at, a list, see the next table | Only in the handbook |
+| `group` | Handbook section: `armor`, `shooting`, `guns`, `melee`, `foes`, `stealth`, `controls`, or your own localization key | Your mod's own section |
+| `order` | Lower comes first when one thing has several | Registration order |
+| `icon` | Picture at the top left: an item ID, or the name of one of the game's icons (`nr_icon_...`) | The first item in `on`, else the Night Handbook |
+| `map` | A small room, strings drawn like site rooms, no people, exactly one `P`, at most 7 wide and 3 high | An empty floor |
+| `you` | What the hero carries | Empty hands |
+| `foes` | People in the room, name to dictionary | One unarmored thief named `foe` |
+
+What you can write in `on`:
+
+| Written as | What is pointed at |
+|---|---|
+| `item:item ID` | That item, or the gun in hand |
+| `gun_class:smg` | Guns of that class |
+| `ammo:piercing` | That round |
+| `kind:gun`, `kind:armor`, `kind:melee`, `kind:ammo` | Things of that kind |
+| `button:reload`, `button:name` | A button on screen |
+| `foe:enemy name`, `card:intent card` | That kind of enemy, an enemy showing that intent card; names are written as in [Enemies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md) for commanding them |
+| `state:state name` | An enemy with that state: `windup`, `suppressed`, `unaware`, `challenge`, `peaceful`, or a state registered with `register_state` |
+| `intent`, `bar:alert`, `bar:ap` | Intent card, alert bar, AP |
+| `cell:box`, `cell:door`, `cell:wall` | That kind of tile |
+
+## Hero and enemies
+
+`you` takes:
+
+| Field | What to write |
+|---|---|
+| `gun`, `ammo`, `loaded`, `spare`, `mode` | Gun item ID, round in the magazine, rounds in the magazine, spare rounds (round to count), fire mode |
+| `parts`, `firepower` | Attachments on the gun, work the gun out with this Firepower |
+| `melee`, `other`, `armor` | Melee weapon, other hand, armor |
+| `items` | How many of `food`, `water`, `bandage`, `wire`, `crowbar` |
+| `carried`, `cash` | What your buttons see as carried and as money |
+
+Each person in `foes` takes `at` (required), `hp`, `gun`, `look` (enemy name), `armor`, `mood`, `face`, `turn`, `card`. `mood`: `hostile` acts, `unaware` has not spotted you, `challenge` is challenging you, `trade` waits to deal. A still target if left out.
+
+## Steps
+
+A step is a small dictionary with exactly one of these:
+
+| Write | What it does |
+|---|---|
+| `say` | Shows a line. `at` points its line at someone or a tile, `sec` sets how long it stays |
+| `do` | Really does it: `shoot`, `reload`, `ammo`, `mode`, `aim`, `move`, `charge`, `light`, `heavy`, `end_turn`, `volley`, `band`, `bolt`, `undo`, `search`, `open`, `wire`, `crowbar`, `bandage`, `rescue`, `give`, or `button:name` |
+| `click` | Like `do`, only `reload`, `ammo`, `mode`, `aim`, `charge`, `end_turn`, `undo`; a mouse pointer presses the button first |
+| `show`, `hide` | Who comes on, who leaves. Anyone with a `show` step starts off stage |
+| `foe` | An enemy shoots at the hero, write `shoot`, and who in `by` |
+| `hold`, `put` | The hero changes gear; puts a box or a wall on a tile |
+| `focus`, `glow`, `point` | Zooms in on a place, flashes a frame, the mouse pointer clicks |
+| `hover`, `select`, `menu`, `pack`, `intents` | Point at, select, open the small menu, open the backpack, turn Intents on |
+| `tag`, `tiles` | Shows a hit tag, lights up tiles |
+| `wait`, `reset` | Wait some seconds; the room goes back to how it began |
+
+Fields that go with a step:
+
+| Field | Use |
+|---|---|
+| `to`, `cell`, `cell2` | Who it is aimed at, which tile |
+| `times` | How many times, or `hurt` (until armor no longer stops it all), `down` (until they fall). Reloads and ends turns on its own |
+| `want` | Which shots hit, `"100100"` |
+| `as` | Names the step so lines can use its numbers |
+| `rounds`, `mode` | What to switch to when `do` is `ammo` or `mode` |
+| `need` | The step must also produce `bleed`, `stray:name` or `end:x,y` |
+| `slow` | 1 to 9: the first shot of a `do` hangs in front of the target until this many following lines are said |
+| `off` | `true`: the step is not shown, only counted |
+| `by`, `right` | Who shoots in `foe`; `point` uses the right button |
+
+## Numbers in lines
+
+Write `{step name.number}`: `damage`, `dealt`, `left`, `temp`, `through`, `guard`, `eff`, `guard_used`, `eff_used`, `after_guard`, `pierce`, `wear`, `shots`, `count`, `cost`, `ammo`, `mag`, `stamina`, `pain`. The entries of `ponder_fields` starting with `number.` are the full list. A config name alone also works, such as `{SweepMaxTargets}`. A number that cannot be read is logged and the explanation does not play.
+
+## What applies inside an explanation
+
+- While yours plays, the fire modes, modifiers, states and moment functions you registered work as usual; those of other mods do not.
+- The `ctx` your functions receive has `ponder`, which is true inside an explanation. A function that changes something elsewhere in the game should skip when it is true.
+- An explanation can only be written as tables; you cannot put your own functions in it.
+- The fight in progress is not affected at all.
+
+An explanation is only worked out when it is first opened. A wrong step or an impossible action is explained in the log, see [Log Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Log_Messages.md).
 
 # Sites
 
@@ -3863,7 +4050,8 @@ private static void TookFromCrate(Row ctx)
 ```
 
 - **Placing it**: put it in the `legend` of the site, or place it on a tile with the `locked_box` action in `room_setup`. It does not count as a `C` or `M` in the layout; those work as before.
-- **Opening it**: the player has to stand next to it, and opening the panel costs no AP. The outer layer is an access panel held by screws. The innermost one is a red lock; while it has power, nothing connected to it may be touched. The parts are placed at random for each box, and every panel can be solved.
+- **Opening it**: the player has to stand next to it, and opening the panel costs no AP. The outer layer is an access panel held by screws. The innermost one holds red locks; while a lock has power, nothing connected to it may be touched. The parts are placed at random for each box, and every panel can be solved.
+- **Two red locks**: the panel with the red lock has two of them, each on its own circuit, and both must be taken off to open it. A layer that rolls 2 or 3 steps has no room for two and gets one.
 - **`layers`**: with 1 layer there is only the panel with the red lock. With 2, the outer one opens first; the player takes its items and decides whether to go on.
 - **Mistakes and prying**: they destroy items in the current layer only, rounded up. A crowbar needs no other tool, but every try is noisy and may fail.
 - **The number of steps left** is not shown anywhere in the game. Do not give it away in your own text either.
@@ -3876,7 +4064,7 @@ private static void TookFromCrate(Row ctx)
 | Field | What to write |
 |---|---|
 | `name` | (required) Name, a localization key; also the title of the panel window |
-| `layers` | (required) Layers of locks from outside in, 1 or 2, one dictionary each: steps is [fewest, most] steps, 2 to 10; goods says how many items it rolls when opened: any uses the odds of an ordinary container, common, good, hot and jackpot take that tier, all from the room's loot table; items is a list of item ids that are always there. goods and items can both be left out. With two layers the outer one is an access panel held by screws, without power; the innermost is the red lock wired to a battery |
+| `layers` | (required) Layers of locks from outside in, 1 or 2, one dictionary each: steps is [fewest, most] steps, 2 to 10; goods says how many items it rolls when opened: any uses the odds of an ordinary container, common, good, hot and jackpot take that tier, all from the room's loot table; items is a list of item ids that are always there. goods and items can both be left out. With two layers the outer one is an access panel held by screws, without power; the innermost holds two red locks, each wired to a battery (one if the layer rolls 2 or 3 steps) |
 | `picture` | Picture of the box: one name, looked up the same way as picture in register_ground; the built-in red chest by default |
 | `steps_per_ap` | Steps you get for 1 AP, 1 to 6, default 2. Unused ones are lost at the end of the turn |
 | `screwdriver` | Item you need for screws and for the red lock, default screwdriver (a parts organizer also counts for it); "" for none |
@@ -4191,6 +4379,63 @@ private static void FollowTheCamp(Row site)
 - **People placed by budget**: with `budget`, The Long Night draws people from your list by threat and places them on the cells marked in `spots` and `budget_spots`. Your own enemies need a `cost`.
 - **Brutes**: you can write `grunts` already, but The Long Night has not released them, so nobody comes yet.
 
+## Buttons in the challenge window
+
+Interface version 14 and later. When the player clicks "Challenge" on the target board, your button can sit in the challenge window, left of the page controls, and open your own settings window.
+
+```csharp
+private static bool _saved, _draft;   // the saved setting and the one being edited
+
+public static void Register(Func<string, object> lookup)
+{
+    var button = (Action<string, string, Row, Action<Row>>)lookup("register_challenge_button");
+    if (button == null) return;   // interface version 14 and later
+    button("yourmod", "settings", new Row
+    {
+        { "name", "yourmod:settings" },
+        { "desc", "yourmod:settings_desc" },
+        { "sites", new[] { "nightrun.rat_storage", "yourmod.depot" } },   // the rat site and your own
+        { "closed", new Action<Row>(Closed) },
+    }, Clicked);
+}
+
+private static void Clicked(Row ctx)
+{
+    _draft = !_draft;   // open your own settings window here
+    Debug.Log("[yourmod] " + ctx["site"] + " " + ctx["difficulty"] + " " + _draft);
+}
+
+private static void Closed(Row ctx)
+{
+    // keep it only if the window was confirmed
+    if ((bool)ctx["confirmed"]) _saved = _draft;
+    else _draft = _saved;
+}
+```
+
+`register_challenge_button(string source, string name, Row options, Action<Row> clicked)`. Registering the same `source` and `name` again replaces the button. Fields of `options` (`challenge_button_fields` lists them):
+
+| Field | What to write | If missing |
+|---|---|---|
+| `name` | Text on the button, a localization key | Required |
+| `sites` | Which sites show it: a site ID or a list of them, The Long Night's own or ones a mod registered | Every site |
+| `desc` | Description in the tooltip, a localization key | Only the name and the mod's name |
+| `changed` | Function: the player switched difficulty in the window | Not told |
+| `closed` | Function: the challenge window closed | Not told |
+
+A bad `name` or `sites` rejects the whole button; any other bad field is just dropped. The `ctx` the three functions get:
+
+| Key | Type | What it is |
+|---|---|---|
+| `site` | `string` | Site ID |
+| `difficulty` | `string` | Difficulty selected in the window right now: `normal`, `expert` or `master`. Given as ticked even before "Confirm"; `normal` while the site's boss room has not been cleared |
+| `confirmed` | `bool` | Only in `closed`: `true` if closed with "Confirm", `false` any other way |
+
+- Buttons from several mods line up to the right and narrow together when they run out of room.
+- `changed` is called only when the difficulty really changes. `closed` is called once each time the window opens.
+- Your own window has to cover the challenge window and catch the mouse: the challenge window does not close by itself while yours is open.
+- `closed` also arrives when a save is loaded or the player returns to the main menu; do not touch anything in the store then.
+
 ## Drawing a route map
 
 - **Columns and rows**: both count from 0, up to 20. Stations, entries and exits cannot share a spot.
@@ -4337,6 +4582,40 @@ So do not open windows, write save data or hand out items in these functions. If
 - **If your function throws**: it is logged and not called again on this trip. What it already did stays, and the site keeps working. If it throws during registration, the site is accepted without that function.
 - **At most 500 actions per call.** Past that it is stopped. An endless loop that calls no action freezes the game, and The Long Night cannot stop it.
 - **Several functions on one moment** are called in the order you registered them.
+
+## Boxes and barrels in the low view
+
+When the player picks an enemy to shoot or strike, the view drops to eye level. Your pictures show up without any registration, as standing sheets of paper. Use `register_solid` to say which part of the picture is the front and which is the top, and the thing gets thickness. Interface version 17.
+
+```csharp
+private static void RegisterCrate()
+{
+    var solid = ModHelper.Lookup<Action<string, string, Row>>("nightrun", "register_solid");
+    if (solid == null) return;                       // Interface version 17
+    solid("yourmod", "yourmod:crate", new Row
+    {
+        { "front", new[] { 5, 13, 37, 19 } },        // The front in the picture: left, top, width, height
+        { "top", new[] { 9, 1, 32, 12 } },           // The top in the picture
+        { "high", 60 }, { "deep", 70 },              // 0.6 tiles high, 0.7 tiles deep
+    });
+}
+```
+
+The second argument is the picture, written as "mod ID:picture name". A thing with several pictures (a crate shut and open) needs one call per picture.
+
+| Field | What to write | If omitted |
+|---|---|---|
+| `front` | Which part is the front: `[left, top, width, height]` in pixels, at the original size of 48 per tile. For pictures saved enlarged, count as if shrunk back. | Required. |
+| `shape` | `box`; `round`, an eight-sided barrel; `board`, a thin panel that keeps its direction, for signs and screens. | `box`. |
+| `top` | Which part is the top. For `round`, the round opening; not used by `board`. | Filled with the colors of the front's top row. |
+| `side` | Which part is the side, `box` only. | The front is used. |
+| `rise` | What still stands on top: flames in a barrel, a lamp on a cabinet. Not used by `board`. | Nothing. |
+| `high` | Height in percent of a tile, 5 to 300. | 80. |
+| `wide` | Width in percent of a tile, 5 to 300. | 90. |
+| `deep` | Depth in percent of a tile, 5 to 100. Not used by `board`. | 90. |
+| `glow` | `true`: stays bright in the dark, for lamps and screens. | Darkens with the room. |
+
+`solid_fields` returns these fields in code, as "field name → description".
 
 ## Names you cannot change after release
 
@@ -4883,6 +5162,7 @@ register_site_moment(string source, string name, string siteId, string moment, D
 | `options` | Buttons in the dialog, one dictionary each, at most 5, same format as choices in register_event |
 | `look` | The portrait: an image of your mod, or the name of a base game customer portrait such as maleScav1 |
 | `piece` | Battle picture as "mod_id:picture", from Textures/Items in your mod; looks like enemy if left out |
+| `body` | An animated figure, same format as body in register_enemy; piece is then ignored. Follows enemy if left out |
 | `sites` | Which sites he can come to, a list of site ids; every site if left out |
 | `jobs_a_trip` | How many jobs can be handed in to him per trip, 1 to 10, default 1; after that he offers no more on this trip |
 | `weight` | How common he is, 1 to 1000, default 1; weighed against others of the group |
@@ -4955,6 +5235,7 @@ One room in `rooms`:
 | Key | Moment | What it is |
 |---|---|---|
 | `site` | all | Site id |
+| `map` | all | Id of the route map used on this trip, as written in the site's maps |
 | `moment` | all | Name of this moment |
 | `preview` | all | true = a preview (scouting or validation); do not open windows or write saves |
 | `day` | all | Day number when the trip started |
@@ -5027,7 +5308,7 @@ An action is a `Func<Dictionary<string, object>, Dictionary<string, object>>`: p
 - **`extra_people`**: several calls for one room add up; each adds 1 to 20.
 - **`wary`**: people who have not noticed the player, or who would challenge first, are hostile from the start. Those waiting to trade, `w`, are not affected.
 - **`dark`**: people in the room notice the player from 1 tile less, and the optimal range of every gun is 1 tile shorter. The player's gun keeps its range with a light on.
-- **`add_rep`**: in `trip_end` it is added at once and `added` is what was really added. Elsewhere it is kept until the trip is settled and returns `ok`. `faction` is one of the five keys of `standing`. `n` is 1 to 1000, or -1 to -1000. `name` is written as `"mod ID:key"`.
+- **`add_rep`**: in `trip_end` it is added at once and `added` is what was really added. Elsewhere it is kept until the trip is settled and returns `ok`. `faction` is one of the five keys of `standing`. `n` is 1 to 1000, or -1 to -1000; 0 changes nothing and only adds the line to the results window. `name` is written as `"mod ID:key"`.
 - **`log`** writes `[yourmod.depot] your text`. Runs ahead of time add "（预先看）" (preview) before your text, and the dry run at registration writes nothing.
 
 To list what a moment offers from code, use `site_moment_fields`. Pass the name of the moment; it returns name → description.
@@ -5155,6 +5436,7 @@ static Row Zombie()
         { "name", "yourmod:zombie" },
         { "desc", "yourmod:zombie_desc" },
         { "picture", "yourmod:zombie" },      // Textures/Items/zombie.png
+                { "body", "yourmod:zombie" },         // an animated figure (interface 16); older versions draw the picture above
         { "hp", 90 },
         { "move", 3 },
         { "damage", 14 },
@@ -5441,6 +5723,8 @@ They go in `Textures/Items` in your mod. With `picture` set to `"yourmod:zombie"
 - **A bigger picture makes a bigger enemy.** Above 288×354 it covers the cells next to him, and the log warns you.
 - **Draw what he holds into the picture.** With your own picture, The Long Night no longer adds the weapon to his hand.
 
+To make him move limb by limb, with the weapon drawn by The Long Night, write `body`, see [Figures and Motions](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Figures_and_Motions.md).
+
 ## Placing him in a room
 
 The left side of `legend` is exactly one character. Letters, Chinese characters and symbols all work, emoji do not. The right side is the ID of an enemy you registered, or a name from the "Who `like` can copy" table below.
@@ -5476,6 +5760,9 @@ If `source` or `like` is wrong, the whole enemy is rejected. If any other field 
 | `name` | Name, a localization key; defaults to the copied enemy's |
 | `desc` | The line under the name when you point at him, a localization key; none if left out |
 | `picture` | Battle picture as "mod_id:picture", from Textures/Items in your mod; looks like the copied enemy if left out |
+| `body` | An animated figure: the name of a body from register_body; picture is then ignored and The Long Night draws the weapon. May be a function given gun (holds a gun), weapon (its kind) and plate (wears a plate), asked when he appears and when those change |
+| `body_width` | Body width in hundredths of a cell, without tail or held items; used for the aiming circle, cover and stray bullets; same as the copied enemy if left out (a person is 56, a rat 100) |
+| `body_height` | Body height in hundredths of a cell; taller than 125 crouches to 125 beside a box, and a box is 80 high; same as the copied enemy if left out (a person is 170, a rat 70) |
 | `hp` | HP on normal, 1 to 100000 |
 | `hp_expert` | HP on expert; defaults to hp |
 | `hp_master` | HP on master; defaults to the expert value |
@@ -5494,6 +5781,7 @@ If `source` or `like` is wrong, the whole enemy is rejected. If any other field 
 | `attitude` | What he does on seeing you: hostile attacks, territorial challenges first; neutral (trial) leaves you alone, and attacking one turns every neutral enemy in the room hostile |
 | `awake` | true: he comes for you as soon as you enter; false: he starts unaware |
 | `feels_pain` | false: he feels no pain |
+| `dash` | false: a rat copy does not dash away after biting |
 | `firm` | true: never surrenders, never flees from wounds or being alone |
 | `mute` | true: never calls out to others |
 | `pack` | Trial. Name of the pack he belongs to, any text: when one turns hostile, the whole pack does |
@@ -6041,10 +6329,13 @@ A field marked "may be a function" also takes a `Func<Row, object>`. The functio
 | `name` | Name, a localization key. | Required. Without it the whole entry is refused. |
 | `picture` | Picture on the battlefield. May be a function, to switch pictures by its states. | Required. Without it the whole entry is refused. |
 | `desc` | Description, a localization key. May be a function. | No description. |
+| `body` | An animated figure, see [Figures and Motions](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Figures_and_Motions.md). With it, `picture` is not drawn. May be a function. Interface version 16 and up. | `picture` is drawn. |
+| `body_width` | Body width in hundredths of a cell, 10 to 300, without tail or held items. Used for the aiming circle, cover and stray bullets. Interface version 16 and up. | Same as a person, 56. |
+| `body_height` | Body height in hundredths of a cell, 10 to 300. Anyone taller than 125 crouches to 125 beside a box; a box is 80 high. Interface version 16 and up. | Same as a person, 170. |
 | `icon` | Small picture for the bottom bar, also drawn on the battlefield when `picture` is unusable. | `picture` scaled down. |
 | `hp` | Health, 1 to 1000000. May be a function, asked once when it is placed. | 10. |
 | `armor` | Armor worn, one or a list: `light`, `standard`, `special`, `heavy`, `old`, `lining`, or your own `{ prot, eff, dur, max, temp }`: protection, efficiency in percent, durability, full durability, temporary health. Write at least one of `dur` and `max`, above 0, or the field is dropped. May be a function. | No armor. |
-| `armor_plain` | `true`: armor only blocks damage. No weight class, no temporary health from medium armor, no change to hit chance limits. | Armor works as usual. |
+| `armor_plain` | `true`: armor only blocks damage. No weight class, no temporary health from medium armor, no change to hit chance or dodge. | Armor works as usual. |
 | `dodge` | Constant dodge in points, -100 to 100. May be a function. | 0. |
 | `ap` | AP given each turn. May be a function. | Same as the hero. |
 | `ap_keep` | `true`: unspent AP carries over to the next turn. May be a function. | It is cleared. |
@@ -6310,11 +6601,13 @@ A wrong `name`, `who`, `state`, `items` or `pick` refuses the whole button. A wr
 | `others` | `true`: also shows on things other mods laid. | Only on your own. |
 | `group` | Group name, a localization key. Buttons of one mod with the same group [share one button](#grouping-and-placing-buttons). | A button of its own. |
 | `group_icon` | Picture of the group button; write it on the first button of the group. | A built-in lightning picture. |
-| `place` | `leave`: next to the Leave button at the bottom left. | With the gear skills. |
+| `place` | Trial. `left`, `middle` or `right`: bottom left, bottom middle or bottom right, see [Grouping and placing buttons](#grouping-and-placing-buttons). Interface version 12. | `middle`. |
 | `side` | (Also with `unit` in `on`.) Who can be picked: `foe`, `ally`, `ours` (hero and allies) or `any`. | `foe`. |
 | `range` | Farthest pick in tiles. May be a function. | Unlimited; with `pick` = `thing`, adjacent only (diagonals included). |
 | `sight` | `false`: people and tiles out of sight can be picked too. | Must be visible. |
 | `fallen` | `true`: the fallen can be picked too. | They cannot. |
+| `camera` | The view once someone is picked: `shoulder`, over the hero's shoulder with the aiming circle; `high`, a higher view with you and everyone the function's `strike` would hit in frame; `side`, the two of you from the side. Only with `pick` = `unit`; `shoulder` and `high` also need a gun in hand. Interface version 17. | No change. |
+| `keeps_target` | `true`: the enemy already selected stays selected afterwards, as when reloading. Only with `pick` = `none`. Interface version 17. | The selection is dropped. |
 | `ap` | AP cost. May be a function. | 1. |
 | `stamina` | Stamina cost. May be a function. Only the hero has stamina: leave this out of an ally's button, or it can never be pressed. | 0. |
 | `noise` | How loud, as `noise` of `sound`. May be a function. | Silent. |
@@ -6330,13 +6623,14 @@ Many buttons crowd the bar. `group` folds several into one: clicking it opens a 
 ```csharp
 row["group"] = "yourmod:support";       // also the name shown when pointing at the group
 row["group_icon"] = "yourmod:radio";    // on the first button of the group
-row["place"] = "leave";                 // next to the Leave button
+row["place"] = "left";                  // bottom left
 ```
 
 - The group button shows only the picture, no name.
 - A group with no available button is not drawn; with one left it is still a group.
-- There is room for two next to Leave across all mods (a group counts as one); the rest go back after the gear skills. A group is placed by the `place` of its first button.
-- `place` only applies to hero buttons. Ally buttons can be grouped but not moved.
+- `place` (trial, interface version 12) picks which block at the bottom of the map holds the button, for hero and ally buttons alike: `left` sits to the right of the backpack and Leave column, two per column, top to bottom then left to right; `middle` (the default) is the centre, after the gear skills for the hero and after Move for an ally; `right` sits to the left of the Undo and intent column, two per column, top to bottom then right to left. The older `leave` means `left`.
+- Buttons keep registration order, with no limit on either side. When the screen runs out of width, the left and right blocks stack higher.
+- A group counts as one button and is placed by the `place` of its first button.
 
 ### Buttons on things
 
@@ -6702,6 +6996,7 @@ Register a kind of thing that stays on tiles (gas, traps, cover) with `register_
 | Field | What to write |
 |---|---|
 | `name` | (required) Localization key, the name players see |
+| `desc` | Trial, item, cover and tall only. Localization key of an extra line in the box shown when the mouse is over it |
 | `form` | patch, an area on the floor (default); item, an object on the floor; cover, waist high, blocks the way and bullets but not sight; tall (trial), taller than a person, blocks sight too |
 | `picture` | Picture name. Your mod's pictures are searched first, then The Long Night's; item:item ID uses the picture of that item. A patch can have one too (trial): it is laid on the floor at its own size, 48 pixels to a tile; for patches that join up, add 47 pictures named with _ and the sum of the neighbours: up 1, up right 2, right 4, down right 8, down 16, down left 32, left 64, up left 128, where a diagonal only counts when both tiles beside it are there. Trial: it can also be a list of names (new[] { "scrap_a", "scrap_b" }); one is picked by the tile position, the same one every time, and with four or more no two neighbouring tiles look alike. A list is never joined up. A small square if left out; a patch is only coloured |
 | `color` | Colour of a patch, written like #7FBF3F, pale green if left out. Not painted when a patch has only a picture |
@@ -6714,6 +7009,7 @@ Register a kind of thing that stays on tiles (gas, traps, cover) with `register_
 | `spare` | Who the blast leaves out: hero, ours; everyone is hit if left out |
 | `leave` | When you leave the room: gone, it disappears (default); stay, it is still there when you return |
 | `avoid` | Trial, patch only. true: enemies it would hurt walk around it and step in only when there is no other way; they ignore it and walk through if left out |
+| `stands` | Trial, patch only. true: the picture is something standing up (a chair, a lamp post, a sign) and is drawn with a shadow; if left out it lies flat on the floor (a rug, a pallet) and has none. cover and tall always have one |
 | `width` | Trial, cover and tall only. How many tiles wide it is, 1 (default) or 2, see "Cover two tiles wide" below |
 | `sturdy` | Trial, cover only. true: the enemy card that blasts cover away cannot remove it, same as crates, use it for things that can be searched; one blast removes it if left out |
 | `topple` | Trial, tall only. It can be pushed or shot over, a dictionary, see "Things that topple" below; it cannot topple if left out |
@@ -6965,11 +7261,379 @@ Open The Long Night's log and search for your mod ID. See [Log Messages](https:/
 | `[友方]` with `没等到回复` | The network reply took too long. | Shorten your request. |
 | `[友方登记]` with `没有` and `这张图` | Wrong picture name, or the picture is not installed. | Check `Textures/Items/`. |
 
+# Figures and Motions
+
+This page explains how to make your enemies, allies and station people move limb by limb, and how to write motions of your own. Interface version 16 and up. **Trial**: field and action names may still change; check the [version table](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Versions_and_Requests.md#interface-version) before publishing your mod.
+
+What you do: draw your figure as four base pictures and register it once. To change how it walks, swings or falls, or to play a motion from a button, register motions too. If an enemy only needs its own picture and does not have to move, `picture` is enough, see [Enemies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#pictures).
+
+**What it looks like when done**: your zombie lifts its legs to walk, turns around, rocks when hit and falls to the floor when it dies, and The Long Night draws the weapon in its hand. It walks with the shamble you wrote. The hero's bar gets a "Wave" button, and pressing it makes the hero wave.
+
+The code below is in the sample mod's [GuideFigure.cs](https://raw.githubusercontent.com/Eric-szh/nightrun/main/sample_mod/GuideFigure.cs). The four base pictures are `zombie_side.png`, `zombie_front_back.png`, `zombie_step_front.png` and `zombie_step_back.png` in `Textures/Items`.
+
+## Step 1: draw four base pictures
+
+| Field | Size | What to draw |
+|---|---|---|
+| `side` | 64×64 | Side view facing right, both arms straight out to the right, legs apart, empty hands |
+| `front_back` | 128×64 | Front on the left half, back on the right half, arms straight out to both sides |
+| `step_front` | 64×64 | Front view taking a step |
+| `step_back` | 64×64 | Back view taking a step |
+
+Put the pictures in your mod's `Textures/Items` and write them in code as "mod ID:picture name". Save them at original size or scaled up by a whole number (the height is a multiple of 64).
+
+The Long Night cuts the pictures into pieces along cut lines and turns the pieces at the joints. These are the cut lines and joints of the built-in figure `nightrun:man`. Place your figure the same way, with head, body, arms and legs in the same spots, and you do not have to change any cuts.
+
+![Cut lines and joints of nightrun:man](https://nightrun-wiki.pages.dev/en/Add-on_Guide/img/figure_cuts.png)
+
+The head of the front view is cut from `step_front`, and legs and boots are cut from the two step pictures: `leg` is the leg, `bootg` the planted boot, `bootl` the lifted boot. Only one side is drawn and The Long Night flips it for the other. Whatever the hand holds in a step picture is not cut out.
+
+## Step 2: register the figure
+
+```csharp
+static Row ZombieBody()
+{
+    return new Row
+    {
+        { "like", "nightrun:man" },                                 // cut lines, joints and motions follow the built-in man
+        { "side", "yourmod:zombie_side" },                          // Textures/Items/zombie_side.png
+        { "front_back", "yourmod:zombie_front_back" },              // twice as wide
+        { "step_front", "yourmod:zombie_step_front" },              // one view each
+        { "step_back", "yourmod:zombie_step_back" },                // one view each
+        { "motions", new Row { { "walk_melee", "yourmod:lurch" } } },  // replaces the unarmed walk
+    };
+}
+```
+
+`like` names the registered figure to copy; every field you leave out follows it. The built-in ones are `nightrun:man`, `nightrun:rat` and `nightrun:dog`. Your figure's ID is "mod ID:name", here `yourmod:zombie`.
+
+Then give it to an enemy by adding one field to the enemy's entry:
+
+```csharp
+{ "body", "yourmod:zombie" },         // an animated figure (interface 16); older versions draw the picture above
+```
+
+`register_ally` and `register_person` have `body` too, written the same way. With `body`, `picture` is not drawn and The Long Night draws the weapon in hand. Older versions of The Long Night do not know `body` and draw `picture`, so keep `picture`.
+
+## Step 3: write your own walk
+
+A motion is a list of key frames, 40 ms per frame, and the frames between are filled in evenly. A key frame is `[frame, pose]`, and only what the pose names moves. Coordinates are measured from the hips, x to the right, y down, one unit per pixel of the base picture.
+
+```csharp
+// a key frame: the frame number and the pose on it
+static object[] Key(int frame, Row pose) { return new object[] { frame, pose }; }
+
+// a foot or a hand: [x, y] or [x, y, third number]
+static double[] P(params double[] v) { return v; }
+
+static Row Lurch()
+{
+    return new Row
+    {
+        { "frames", 16 },                  // 40 ms per frame
+        { "loop", true },                  // a walk repeats
+        { "side", new[]
+        {
+            Key(0, new Row { { "lean", 4 }, { "head", P(1, 2) }, { "hand", P(14, 2) }, { "off", P(12, 4) }, { "feet", new Row { { "near", P(7, 0, 0) }, { "far", P(-6, 0, 0) } } } }),
+            Key(8, new Row { { "lean", 6 }, { "head", P(2, 3) }, { "hand", P(14, 0) }, { "off", P(12, 2) }, { "feet", new Row { { "near", P(-4, 0, 0) }, { "far", P(4, -2, 10) } } } }),
+            Key(15, new Row { { "lean", 4 }, { "head", P(1, 2) }, { "hand", P(14, 2) }, { "off", P(12, 4) }, { "feet", new Row { { "near", P(6, 0, 0) }, { "far", P(-5, 0, 0) } } } }),
+        } },
+        { "front", Shamble() },
+        { "back", Shamble() },
+    };
+}
+
+// front and back: a foot is [x, y, lifted]
+static object[] Shamble()
+{
+    return new[]
+    {
+        Key(0, new Row { { "lean", -2 }, { "hand", P(-2, 6) }, { "off", P(2, 6) }, { "feet", new Row { { "left", P(-5, 0, 0) }, { "right", P(5, -2, 1) } } } }),
+        Key(8, new Row { { "lean", 2 }, { "hand", P(-2, 7) }, { "off", P(2, 7) }, { "feet", new Row { { "left", P(-5, -2, 1) }, { "right", P(5, 0, 0) } } } }),
+        Key(15, new Row { { "lean", -2 }, { "hand", P(-2, 6) }, { "off", P(2, 6) }, { "feet", new Row { { "left", P(-5, 0, 0) }, { "right", P(5, -2, 1) } } } }),
+    };
+}
+```
+
+`hand` is the hand holding the weapon and `off` the other one, both measured from the shoulder. The names under `feet` are the skeleton's limb names: `near` (the closer leg) and `far` in side view, `left` and `right` in front and back views.
+
+## Step 4: make a motion and put it on a button
+
+```csharp
+static Row Wave()
+{
+    return new Row
+    {
+        { "frames", 30 },
+        { "side", new[]
+        {
+            Key(0, new Row { { "hand", P(6, 8) }, { "off", P(3, 9) }, { "empty", true } }),   // nothing drawn in hand
+            Key(6, new Row { { "hand", P(17, -6) } }),
+            Key(12, new Row { { "hand", P(19, 2) } }),
+            Key(18, new Row { { "hand", P(17, -6) } }),
+            Key(24, new Row { { "hand", P(19, 2) } }),
+            Key(29, new Row { { "hand", P(6, 8) } }),
+        } },
+        { "front", new[]
+        {
+            Key(0, new Row { { "hand", P(2, 10) }, { "off", P(-2, 10) }, { "empty", true } }),
+            Key(6, new Row { { "hand", P(5, -11) } }),
+            Key(12, new Row { { "hand", P(10, -8) } }),
+            Key(18, new Row { { "hand", P(5, -11) } }),
+            Key(24, new Row { { "hand", P(10, -8) } }),
+            Key(29, new Row { { "hand", P(2, 10) } }),
+        } },
+    };
+}
+```
+
+Register the button with `register_action` (see [Buttons](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#buttons)) and play the motion from its function with `play` and `motion`:
+
+```csharp
+static Row WaveButton()
+{
+    return new Row
+    {
+        { "name", "yourmod:wave" },
+        { "desc", "yourmod:wave_desc" },
+        { "who", "hero" },
+        { "ap", 0 },
+    };
+}
+
+static void DoWave(Row ctx)
+{
+    // without by it is whoever pressed; "by" with an id makes someone else do it, enemies too
+    ((Func<Row, Row>)ctx["play"])(new Row { { "motion", "yourmod:wave" } });
+}
+```
+
+## Step 5: register and check
+
+```csharp
+public static void Register(Func<string, object> lookup)
+{
+    var body = lookup("register_body") as Action<string, string, Row>;
+    var motion = lookup("register_motion") as Action<string, string, Row>;
+    var action = lookup("register_action") as Action<string, string, Row, Action<Row>>;
+    // The Long Night is missing, or its interface version is below 16
+    if (body == null || motion == null || action == null) return;
+    motion("yourmod", "lurch", Lurch());
+    motion("yourmod", "wave", Wave());
+    body("yourmod", "zombie", ZombieBody());
+    action("yourmod", "wave", WaveButton(), DoWave);
+}
+```
+
+`lookup` is `name => ModHelper.Lookup<Delegate>("nightrun", name)`; call these from `ModHook.OnModItemDirectoryInit`. Your localization table needs the button's `wave` and `wave_desc` keys.
+
+Open a room with the zombie in it: it is drawn limb by limb and shambles when it moves, and the bar has "Wave". If nothing changed, see [When something is wrong](#when-something-is-wrong).
+
+## Common tasks
+
+### Replace the walk, the swing or the fall
+
+`motions` in `register_body` maps a slot to a motion name; write only what you replace. Hit and fall motions are replaced the same way. Slots you leave out follow the `like` figure.
+
+| Slot | Long gun | Handgun | Melee, unarmed |
+|---|---|---|---|
+| Standing | `idle_long` | `idle_hand` | `idle_melee` |
+| Walking | `walk_long` | `walk_hand` | `walk_melee` |
+| Attacking | `fire_auto` for automatic fire, `fire_heavy` for single shots | `fire_hand` | `swing` to slash, `stab` to thrust; misses are `swing_miss`, `stab_miss` |
+| Reloading | `reload_long` | `reload_hand` | none |
+
+`throw` (throwing), `search` (searching) and `hit` (being hit) are shared by all three. Falling is `fall`, plus `fall_blast` (killed by a blast), `fall_slash` (killed by a blade) and `fall_flip` (flipped over); the ones you leave out use `fall`.
+
+A slot with nothing registered uses a close one: `fire_heavy` and `fire_hand` use `fire_auto`, `stab` uses `swing`, `swing_miss` uses `swing`, `reload_hand` uses `reload_long`, and standing and walking with guns use the melee ones.
+
+Light attacks with short blades and bare hands have a shorter, faster set of their own: `swing_light`, `stab_light`, `swing_miss_light`, `stab_miss_light`, `hit_light` for being hit by a light attack, and `punch_light`, `punch_miss_light` when unarmed. A light slot only counts when written alongside its heavy one (the heavy slots for `punch_light` and `punch_miss_light` are `swing` and `swing_miss`, and for `hit_light` it is `hit`): replace `swing` without `swing_light` and light attacks play your `swing` too; replace neither and you get those of the `like` figure. If that figure registered a light slot itself and you replace only the heavy one, light attacks still play its light one.
+
+The high-power shock uses `shock` (the attacker: jab, hold while the current runs, pull back; the current starts on frame 8) and `shocked` (the one being shocked). When not registered, `shock` falls back to `stab` and `shocked` to `hit`. A shock that misses plays `stab_miss`.
+
+### Switch figures by what is in hand
+
+`body` may be a function that returns the figure's name. The Long Night passes it `gun` (holds a gun), `weapon` (its kind) and `plate` (wears a plate), plus `who` and `hero` for allies. It is asked when the person is placed and when what is in hand or worn changes.
+
+### Arm angles in a motion
+
+Instead of hand positions, the weapon arm can use `arm`: `[upper arm, elbow bend, weapon past the forearm]`. The angles themselves are filled in evenly, which suits slashes and thrusts. With `arm` you cannot write `hand` or `wang`. A side-only motion with `arm` is turned into front and back views. A side-only motion without `arm` is drawn from the side whichever way the person faces.
+
+### Add to the standing pose instead of replacing it
+
+With `add` set to `true`, the numbers in the motion are added to the standing pose. The rocking when hit is written this way. A motion with `add` cannot be used as a standing pose.
+
+## How it works
+
+- The Long Night puts your figures, motions and skeletons together when the room changes, filling in whatever you left out from the `like` figure.
+- Motions are for the screen only. They change no rules and cost no action points; the battle waits until the motion is done. `play` is shown to the player and skipped in previews.
+- `by` may name an enemy, who has to have `body`.
+- A motion belongs to a skeleton: one written for `nightrun:man` cannot play on a rat.
+- If a picture is missing or a piece cuts to nothing, the figure is drawn like the `like` one; if that cannot be drawn either, the old single picture is used. The person never disappears.
+
+## Reference: register_body
+
+`register_body(mod ID, name, table)`. `body_fields` returns the fields below.
+
+**Fields of a body**
+
+| Field | What to write |
+|---|---|
+| `like` | (required) Which registered body to copy; every field left out follows it. The built-in ones are nightrun:man, nightrun:rat and nightrun:dog. Naming itself starts a new body that follows nobody, and then skeleton must be written too |
+| `side` | Side view: 64x64, both arms straight out to the right, legs apart, empty hands; same format as picture in register_enemy; original size or scaled up 3 times |
+| `front_back` | Front and back: 128x64, front on the left, back on the right, arms straight out; same format as picture in register_enemy; original size or scaled up 3 times |
+| `step_front` | Front view taking a step: 64x64; same format as picture in register_enemy; original size or scaled up 3 times |
+| `step_back` | Back view taking a step: 64x64; same format as picture in register_enemy; original size or scaled up 3 times |
+| `kneel_front` | Legs kneeling, front view: 64x64, only below the hips is used, outlined in #292234 (that color is skipped). If left out, the copied body's in this body's colors; same format as picture in register_enemy; original size or scaled up 3 times |
+| `kneel_back` | Legs kneeling, back view, as above; same format as picture in register_enemy; original size or scaled up 3 times |
+| `shoulder` | Close-up of the upper body seen over the shoulder, 128x128, no arms, same key colors as the other pictures; not copied from like. The small back view is enlarged if left out |
+| `shoulder_arms` | Arms for the close-up, three picture names: long gun, handgun, one in each hand; same size as shoulder |
+| `parts` | How each piece is cut: a table each for side, front and back, piece name to src, poly, a, b, at, fill, dark, soft, mirror; only what differs. Piece names are in limbs and fixed of the skeleton |
+| `bones` | Limb name to [upper length, lower length] |
+| `colors` | Colors for gaps: sleeve, pants, shin, skin (hands), vest, as #RRGGBB; also writing skirt draws the lower part of a long coat. Taken from the pictures if left out |
+| `scale` | Size in percent, 60 to 200 |
+| `carry` | Something held while not hostile, a picture name; drawn at its own size and replaced by the weapon once hostile |
+| `carry_grip` | The point [x, y] of the carry picture held in one hand; if left out it is held in both arms (set motions idle_long and walk_long to nightrun:carry_idle and nightrun:carry_walk) |
+| `skeleton` | Which skeleton to use; follows like if left out |
+| `motions` | Motions to replace, slot to motion name: idle_long, idle_hand, idle_melee, walk_long, walk_hand, walk_melee, fire_auto, fire_heavy, fire_hand, swing, stab, swing_miss, stab_miss, throw, search, hit, fall, fall_blast, fall_slash, fall_flip, reload_long, reload_hand, swing_light, stab_light, swing_miss_light, stab_miss_light, hit_light, punch_light, punch_miss_light, shock, shocked |
+
+**One piece in `parts`**
+
+| Field | What to write |
+|---|---|
+| `src` | Which picture to cut from: side, front_back, step_front, step_back, kneel_front, kneel_back |
+| `poly` | Outline to cut along, points on the picture: [x, y, x, y...], at least three |
+| `a` | Joint nearer the body, on the picture, [x, y]; the only one for a piece that is just stuck on |
+| `b` | The other joint |
+| `at` | Where a goes on the body, [x, y] from the hips; from the skeleton if left out |
+| `fill` | Color added after cutting, a list of [x0, y0, x1, y1, color]; the lower right corner is excluded, color is #RRGGBB or a name from colors |
+| `dark` | Keep dark lines inside the piece; removed by default |
+| `soft` | Turn dark lines inside the piece into a darker shade of this color, a name from colors |
+| `mirror` | Use it flipped around the middle of the picture, for legs drawn on one side only |
+
+`parts` is split by facing: `{ "side", { piece name, {…} } }`, `front`, `back`. Write only the pieces you change; you may also add a swaying one.
+
+## Reference: register_motion
+
+`register_motion(mod ID, name, table)`. `motion_fields` returns the fields below.
+
+**Fields of a motion**
+
+| Field | What to write |
+|---|---|
+| `frames` | (required) How many frames, 40 ms each, 1 to 250 |
+| `side` | (required) Key frames in side view: a list of [frame, pose]; see pose. |
+| `front` | Key frames in front view. If left out, a side view with arm is turned; without arm the whole motion is played in side view |
+| `back` | Key frames in back view, as above |
+| `skeleton` | Which skeleton it is for; defaults to nightrun:man |
+| `loop` | true: starts over at the end, as a walk does. How many cells one round covers depends on `frames` and the skeleton's `cell`: a person takes 0.13 seconds per cell, so a 16-frame round covers about 5 cells |
+| `add` | true: numbers are added to the standing pose instead of replacing it |
+| `flash` | Frames with a muzzle flash, a list of frame numbers |
+
+**What goes in a pose**
+
+| Field | What to write |
+|---|---|
+| `bob` | hips down |
+| `lean` | upper body forward; sideways in front and back views |
+| `head` | head offset [x, y] |
+| `hand` | weapon hand from its shoulder [x, y]; front and back may add the elbow [x, y, elbow x, elbow y] |
+| `off` | the other hand, like hand |
+| `wang` | weapon angle, 0 forward, 90 down |
+| `arm` | three angles of the weapon arm: [upper arm, elbow bend, weapon past the forearm]; replaces hand and wang |
+| `out` | how far those three open outward, used when turned to front or back |
+| `turn` | how much the upper arm and the weapon follow the aim angle; defaults to [1, 0] |
+| `chest` | in front view, share of the held-across-the-chest pose, 0 to 1 |
+| `kick` | recoil |
+| `jerk` | muzzle climb in degrees, negative is up |
+| `low` | gun lowered |
+| `reach` | how far a pistol is held out in side view |
+| `point` | front and back: how far a pistol is pointed at the target, 0 to 1 |
+| `carry` | carried, not aimed: the muzzle angle in side view, 1 in front and back |
+| `swing` | arm swing while walking, front and back |
+| `coat` | swing of the loose piece in degrees |
+| `rot` | whole body rotation around the feet, negative falls backward |
+| `move` | whole body offset [x, y] |
+| `drop` | where the dropped weapon lies [x, y, angle]; not drawn in hand then |
+| `empty` | true: nothing in hand |
+| `mag` | true: the other hand holds a magazine |
+| `kneel` | true: kneeling legs in front and back views |
+| `feet` | limb name to foot position [x, y, toe angle]; in front and back views [x, y, lifted] |
+| `parts` | piece or limb name to [x, y, extra angle, swap] to move it alone; the last two are optional; limbs move at the root and do not turn; swap 1 uses the piece named by alt in the skeleton |
+
+## Reference: register_skeleton
+
+Anything other than two or four legs (insects, machines) needs a skeleton first, named in the `skeleton` field of `register_body`. `register_skeleton(mod ID, name, table)`; `skeleton_fields` returns the fields below. For four legs, check first whether `like` set to `nightrun:rat` or `nightrun:dog` is enough.
+
+**Fields of a skeleton**
+
+| Field | What to write |
+|---|---|
+| `limbs` | (required) Limbs: a table each for side, front and back, limb name to from (Where it grows from [x, y]), parts (Pieces for the two halves, the one nearer the body first; a single piece never bends), bones (Length of the two halves; required with two pieces), joints (Radius of the discs at the root and the joint), colors (Colors of the joints and middle discs, names from colors; required with them), rest (Point the foot position is measured from [x, y]; leave out for hands, which use the shoulder), rest_up (The same for a lifted foot), end (Piece at the end; two are planted and lifted), pad (Piece over the joint), bend (Which way the joint bends: 1 or -1), upper (true: moves with the upper body; all arms do), root_on_top (true: the half nearer the body is drawn over the other), middle (Radius of the disc between the legs), like (Front and back: which side-view limb this is, used when a side motion is turned). With side only, side view is drawn whichever way it faces |
+| `fixed` | Pieces stuck on the body, again three tables, name to at (Where it goes [x, y]), part (Which piece; the one with the same name if left out), alt (Piece used when parts in the pose asks to swap, such as an open mouth), upper (false: does not lean with the upper body), head (true: this is the head and follows head in the pose), swing (Share of coat in the pose it swings by) |
+| `order` | (required) What each view draws, back to front: limb or piece names; several separated by spaces share one outline; several joined with a vertical bar are drawn farthest first; [name, percent] darkens. hands is both hands with the weapon, hands_behind the part hidden by the body, skirt the lower part of a coat |
+| `hold` | Which hands hold the weapon, again three tables: main (Limb that holds the weapon), off (The other hand), butt (Where the butt of a long gun rests [x, y]: from the shoulder in side view, from the hips otherwise), shift (Front and back: how far the butt moves per aim step); no weapon is drawn if left out |
+| `colors` | Which piece each gap color is taken from, again three tables: name to piece, or [piece, outline] |
+| `skirt` | Lower part of a coat, again three tables: [waist left, waist right, waist y, hem left, hem right, hem y, gap] |
+| `cell` | Seconds to walk one cell, 0.05 to 2; defaults to 0.13 |
+| `motions` | (required) Which motion each slot uses, idle_melee at least: idle_long, idle_hand, idle_melee, walk_long, walk_hand, walk_melee, fire_auto, fire_heavy, fire_hand, swing, stab, swing_miss, stab_miss, throw, search, hit, fall, fall_blast, fall_slash, fall_flip, reload_long, reload_hand, swing_light, stab_light, swing_miss_light, stab_miss_light, hit_light, punch_light, punch_miss_light, shock, shocked |
+
+**One limb in `limbs`**
+
+| Field | What to write |
+|---|---|
+| `from` | (required) Where it grows from [x, y] |
+| `parts` | (required) Pieces for the two halves, the one nearer the body first; a single piece never bends |
+| `bones` | Length of the two halves; required with two pieces |
+| `joints` | Radius of the discs at the root and the joint |
+| `colors` | Colors of the joints and middle discs, names from colors; required with them |
+| `rest` | Point the foot position is measured from [x, y]; leave out for hands, which use the shoulder |
+| `rest_up` | The same for a lifted foot |
+| `end` | Piece at the end; two are planted and lifted |
+| `pad` | Piece over the joint |
+| `bend` | Which way the joint bends: 1 or -1 |
+| `upper` | true: moves with the upper body; all arms do |
+| `root_on_top` | true: the half nearer the body is drawn over the other |
+| `middle` | Radius of the disc between the legs |
+| `like` | Front and back: which side-view limb this is, used when a side motion is turned |
+
+**One piece in `fixed`**
+
+| Field | What to write |
+|---|---|
+| `at` | Where it goes [x, y] |
+| `part` | Which piece; the one with the same name if left out |
+| `alt` | Piece used when parts in the pose asks to swap, such as an open mouth |
+| `upper` | false: does not lean with the upper body |
+| `head` | true: this is the head and follows head in the pose |
+| `swing` | Share of coat in the pose it swings by |
+
+**What goes in `hold`**
+
+| Field | What to write |
+|---|---|
+| `main` | (required) Limb that holds the weapon |
+| `off` | (required) The other hand |
+| `butt` | Where the butt of a long gun rests [x, y]: from the shoulder in side view, from the hips otherwise |
+| `shift` | Front and back: how far the butt moves per aim step |
+
+## When something is wrong
+
+Mistakes are in the log; search for `[登记]`, see [Log Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Log_Messages.md). The log is in Chinese.
+
+| Log line | Why | Fix |
+|---|---|---|
+| `yourmod 的人 zombie：没有 sied 这一栏，不看它` (no such field, ignored) | A field name is misspelled | Use the names in the tables above |
+| `yourmod 的动作 wave：没有 side[1].hnad 这一项，不看它` (no item side[1].hnad, ignored) | A name inside a key frame is misspelled | Fix it as in the motion table below |
+| `yourmod:zombie：没有 yourmod:zombie_side 这张图，照 nightrun:man 画` (no such picture, drawn like nightrun:man) | The picture name does not match a file, or the file is not in `Textures/Items` | Fix the name or add the file |
+| `yourmod:zombi：没有登记过这个人` (this figure was never registered) | The name in `body` differs from the one in `register_body` | Make them the same |
+| `yourmod:wav：没有登记过这个动作` (this motion was never registered) | The name in `motion` or `motions` differs from the one in `register_motion` | Make them the same |
+| `yourmod:wave：是给骨架 nightrun:man 的，nightrun:rat 用的是 nightrun:rat，不放` (made for another skeleton, not played) | The motion and the figure use different skeletons | Write a separate motion with that skeleton in `skeleton` |
+
 # Upgrade Trees and Turret Parts
 
 This page shows how to register an upgrade tree for an item, and how to add upgrades, board extensions and parts to The Long Night's Portable Turret. Available from interface version 12.
 
-**When to use it**: you want an item to be upgraded step by step in the shop with electronics, or you want to add something to the turret. To only change the numbers of a gun, see [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md).
+**When to use it**: you want an item to be upgraded step by step in the shop with materials, or you want to add something to the turret. To only change the numbers of a gun, see [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md).
 
 **What you get**: double-click your drill in the shop and an upgrade window opens with two nodes, Motor and Drill Bit. Click Motor to put electronics in; when there are enough, it goes up a level.
 
@@ -7229,7 +7893,7 @@ Put the Buzzer into the part board, take the turret out and place it. While cont
 ## How it works
 
 - Upgrading happens in the shop only. During a Night Run a double-click opens the window to look at, without upgrading.
-- An item without a window of its own opens the upgrade window on double-click, or when electronics are dragged onto it. An item with its own window opens it only by dragging electronics.
+- An item without a window of its own opens the upgrade window on double-click, or when a material it needs is dragged onto it. An item with its own window opens it only by dragging a material.
 - Levels are stored on the item. They stay when the mod is removed and work again when it is back.
 - Your code receives the level of an upgrade in `on_upgrade`.
 - Only one upgrade of a fork works; the player switches by clicking another one. The Long Night does not call you on a switch, and there is currently no way to read which one is picked.
@@ -7261,8 +7925,8 @@ register_upgrade(string source, string tree, string name, Dictionary<string, obj
 |---|---|---|
 | `name` | Name, a localization key. | Required. |
 | `desc` | Description: a localization key, or `[key, numbers...]`. | No description. |
-| `material` | `common`, `rare` or `hypertech` electronics. | `common`. |
-| `need` | Electronics per level, 1 to 20. | 1. |
+| `material` | What it takes: `common`, `rare` or `hypertech` electronics, or any item ID. For two materials write `[[item, count], [item, count]]`; `need` is then ignored. | `common`. |
+| `need` | Items per level, 1 to 20. | 1. |
 | `levels` | Number of levels, 1 to 20. | 1. |
 | `after` | What it comes after; all are required. A list of upgrade names, each at its top level; write `{ upgrade, level }` to ask for fewer levels, and a nested list where any one of several is enough. Upgrades of other mods are `"mod_id:name"`. | Open from the start. |
 | `fork` | Fork name. Of the upgrades sharing it only one works. Another mod's fork is `"mod_id:name"`. | Not in a fork. |
@@ -7389,7 +8053,7 @@ A `null` from `Lookup` is not the same as a `null` from the function itself. `gu
 
 ### Check the version first
 
-`api_version` returns an integer. It goes up by one when functions or fields are added. Existing ones are never renamed or removed. It is 10 now.
+`api_version` returns an integer. It goes up by one when functions or fields are added. Existing ones are never renamed or removed. See the [version table](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Versions_and_Requests.md#interface-version) for what each version added.
 
 ```csharp
 private static bool NightRunReady()
@@ -7425,7 +8089,7 @@ Returns the interface version.
 Func<int>
 ```
 
-- **Returns**: an integer, 10 now.
+- **Returns**: an integer.
 - **Example**: see [Check the version first](#check-the-version-first).
 
 ### in_run
@@ -7695,6 +8359,7 @@ The Long Night can list the fields a registration takes. Print them during devel
 | `card_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_card` takes |
 | `ally_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_ally` takes |
 | `action_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_action` takes |
+| `challenge_button_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_challenge_button` takes |
 | `trait_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_trait` takes |
 | `ground_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_ground` takes |
 | `turret_part_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_turret_part` takes |
@@ -7732,6 +8397,7 @@ Get these with `Lookup` too. The page on the right explains how to use them.
 | `drop_state` | `Func<string, string, bool>` | Removes it | [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md) |
 | `register_site` | `Action<string, Row>` | Adds a site | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md) |
 | `register_site_moment` | `Action<string, string, string, string, Row, Action<Row>>` | Does something when the player sets out for your site, enters a room, or finishes | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md) |
+| `register_challenge_button` | `Action<string, string, Row, Action<Row>>` | Adds your own button to the challenge window | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#buttons-in-the-challenge-window) |
 | `register_locked_box` | `Action<string, string, Row>` | Trial. Adds a kind of locked box | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#place-a-locked-box) |
 | `register_event` | `Action<string, Row>` | Adds a "?" event | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#reference-register_event) |
 | `register_person` | `Action<string, Row>` | Trial. Adds a person who stands in a room | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#reference-register_person) |
@@ -8055,8 +8721,12 @@ Numbers change with balance. The in-game tooltip is always current. To read the 
 | 9 | 0.3.10 | The `play` action; `target` for enemy commanders; `was` on a site; `trip_get` and `trip_set` in button and moment functions. The `break_attack` action: stops an enemy's attack for this round while they still move, flee and heal. The `fired`, `reloaded` and `hurt` moments; `gun`, which tells one gun from another; `gun` for `on` in `register_state`. `on` of a button also takes `box`, `cell` and `unit`, with the new `at` field. `carried` lists what the hero carries, `use_item` uses up an item or some of its uses. `look` in `register_gun` changes the picture drawn in hand to match this one gun's rounds, mode and states. A new `pierce` field in `register_gun` |
 | 10 | 0.3.10 | Allies: the `next_to` adjacency question; `register_trait` and `trait_fields` register rat traits, `traits_of` and `set_traits` read and write them, see [Give rats new traits](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#give-rats-new-traits); Sites (trial): `zones` with `name`, `color` and `loot`; `name`, `zone`, `vault`, `never_blocks`, the `stop` kind and `events` on stations; `entry_exit` and `shortcut_after` on maps; `send_home` on layouts. The `arrive` and `room_done` moments; the `absent`, `complete`, `route_note`, `no_challenge`, `let_go`, `people`, `notice`, `not_theft` and `send_home` actions, where those that change a room also work in `arrive` with a `room`; `spotted` and `masked` in `ctx`, `entered` in `rooms`. `register_event` and `event_fields` register an event on the route. `register_person` and `person_fields` register a person to talk to, brought in by `people` on a station, `people_at` in a layout and `set_people` in `depart`. `register_job` and `job_fields` register a job; `jobs` on a site and `set_jobs` in `depart` set how many people offer one tonight; the `job_info`, `job_step`, `job_keep` and `job_drop` actions; `jobs` in the `ctx` of a person. `tiles` on zones; `card_text` and `special` on stations; `kind` and `hostile` in `look`. `theft_seen` and `steal` in buttons and moments. `add_rep` also works in `arrive`, `room_done` and battle, added when the trip is settled. See [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md). Trial: `tall` for `form` in `register_ground`, with the new `avoid`, `topple`, `width`, `sturdy` and `bleed` fields, and `picture` on a `patch`; things on tiles in the `legend` of a site; `neutral` for `attitude` of an enemy, with the new `pack`, `guard`, `rout_pct`, `head`, `carries` and `runs_when_alerted` fields and `guard_at` in a layout; `on_hit` of `register_ally`; the `dropped` moment and the `turn_hostile` action; `register_locked_box`, locked boxes in the `legend` of a site and the `locked_box` action. Trial: the `show_dialog`, `cash`, `pay`, `earn`, `take_item`, `give_item` and `draw_loot` actions, plus `carried` in `arrive` and `room_done` of sites, see [Dialogs, money and items](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#dialogs-money-and-items-trial); the `open_trade` and `open_handover` actions (with `worth_pct` and `stolen`), see [Counters](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#counters-trial) |
 | 11 | 0.3.10.1 | A new `stolen_line` field in `open_handover`: what they say when refusing something stolen from this site |
-| 12 | 0.3.10.2 | `ground_fields` lists the fields `register_ground` takes; upgrade trees and turret parts: `register_upgrade_tree`, `register_upgrade`, `register_board_piece`, `register_turret_part`, see [Upgrade Trees and Turret Parts](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Upgrade_Trees_and_Turret_Parts.md); allies: `fallen` of `heal`, action `mend_armor`, acting while going down, `say` of `strike` and `strike_line`, `ap`, `stunned` and `armor_dur` in `look`, `sounds` and `down_head` of `register_ally` |
+| 12 | 0.3.10.2 | `ground_fields` lists the fields `register_ground` takes; upgrade trees and turret parts: `register_upgrade_tree`, `register_upgrade`, `register_board_piece`, `register_turret_part`, see [Upgrade Trees and Turret Parts](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Upgrade_Trees_and_Turret_Parts.md); allies: `fallen` of `heal`, action `mend_armor`, acting while going down, `say` of `strike` and `strike_line`, `ap`, `stunned` and `armor_dur` in `look`, `sounds` and `down_head` of `register_ally`; next version (trial): `left`, `middle` and `right` for `place` of `register_action` |
 | 13 | 0.3.10.2 | Sites: every field used by The Long Night's own five sites is open. Ambushes (`ambush`), themed rooms (`themes`, `box_kinds`), people who change places (`spots`, `watch_sets`), people placed by budget (`budget`), the first-clear `prize`, `challenges` and `tonight` for some sites, `unlock`, `bring`, `house_rule`, `alert_order` and more; numbers can be `"config:Name"`; card doors, shutters, machines, shelves and back doors in layouts; five new kinds of people. See [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#ambushes-themed-rooms-and-people-who-move-around) |
+| 14 | Next release | Buttons in the challenge window: `register_challenge_button`, `challenge_button_fields`. See [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#buttons-in-the-challenge-window); Alert and Stamina: modifiers `alert_gain` and `stamina_gain`, action `add_stamina`, `alert` and `alert_max` in `look`, see [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md) |
+| 15 | Next release | Hold-W explanations: `register_ponder`, `ponder_fields`, `ponder` in `ctx`. See [Ponder](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Ponder.md) |
+| 16 | Next release | Trial. Animated figures and your own motions: `register_body`, `register_motion`, `register_skeleton` with `body_fields`, `motion_fields`, `skeleton_fields`; `body` for enemies, allies and people at stations; `motion` in the `play` action; body size of enemies and allies, `body_width` and `body_height`. See [Figures and Motions](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Figures_and_Motions.md) |
+| 17 | Next release | Views: `camera` for fire modes and buttons, `keeps_target` for buttons; `register_solid`, `solid_fields`: give your boxes and barrels thickness when the view is low, see [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#boxes-and-barrels-in-the-low-view); trial: `desc` of `register_ground`, an extra line when the mouse is over the thing |
 
 Tags do not depend on the interface version:
 
@@ -8072,7 +8742,6 @@ Tags do not depend on the interface version:
 | Place your enemies in The Long Night's own sites, or change the numbers of its own enemies | Not yet. You can place them in your own sites, and decide how its own enemies fight each turn, see [Enemies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md) |
 | A new caliber whose damage changes in steps with distance | Not yet. You can set one damage number, the optimal range, and the falloff |
 | Set the armor piercing of one caliber | Not yet. It follows the group the caliber falls into, see [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md) |
-| Give stamina back when an enemy goes down | Not yet. There is no action that restores stamina |
 | Enemy guns that use your new caliber | Not yet. `pool_base` only takes built-in calibers, see [Guns and Ammo](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Guns_and_Ammo.md#how-attachments-work) |
 | Have your gun turn up in Night Run boxes | Not yet at The Long Night's own sites. Your own [site](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md) can list a gun in its loot |
 
@@ -8230,8 +8899,10 @@ namespace YourMod
             Func<string, object> nightrun = name => ModHelper.Lookup<Delegate>("nightrun", name);
             if (nightrun("register_site") == null || nightrun("register_site_moment") == null) { Debug.Log("[yourmod] The Long Night (interface version 3) not found"); return; }
             if (nightrun("register_enemy") == null || nightrun("register_card") == null) { Debug.Log("[yourmod] The Long Night interface version 4 not found"); return; }
+            GuideFigure.Register(nightrun);   // 接口版本 16，旧版它自己不登记 | Interface version 16; does nothing on older versions
             GuideFoe.Register(nightrun);
             GuideSite.Register(nightrun);
+            GuideChallengeButton.Register(nightrun);   // 接口版本 14，旧版它自己不登记 | Interface version 14; does nothing on older versions
             GuideAlly.Register(nightrun);
             GuideGround.RegisterStack(nightrun);
             GuideGround.Register(nightrun);   // 旧版没有 register_ground，它自己不登记 | Does nothing on older versions
@@ -8239,6 +8910,7 @@ namespace YourMod
             GuideSupport.RegisterExtras(nightrun);
             GuideRats.Register(nightrun);   // 接口版本 10，旧版它自己不登记 | Interface version 10; does nothing on older versions
             GuideUpgrade.Register(nightrun);   // 接口版本 12，旧版它自己不登记 | Interface version 12; does nothing on older versions
+            GuidePonder.Register(nightrun);   // 接口版本 15，旧版它自己不登记 | Interface version 15; does nothing on older versions
         }
 
         /// <summary>那个地点的货里有一件自己的物品 | The site's loot includes one item of our own</summary>
@@ -8762,6 +9434,19 @@ dog_broken,"坏了"
 fix_dog,"修好机器狗"
 mend_dog,"修补护甲"
 dog_say,"汪！"
+# 挑战窗口的按钮 | challenge window button
+settings,"样板设置"
+settings_desc,"改样板模组的设置。"
+# 思索 | ponder
+ponder_tap,"点射两发"
+ponder_tap_1,"点射两发：扣一次扳机打两发，花 {s1.cost} 点行动点。"
+ponder_tap_2,"头一发扣了 {s1.dealt} 点生命。"
+ponder_support,"呼叫支援"
+ponder_support_1,"选一格，先轰炸，再朝那边扫射。"
+ponder_support_2,"这一格和挨着它的人都会挨炸。"
+# 人和动作 | figures and motions
+wave,"挥手"
+wave_desc,"朝对面挥挥手，不花行动点"
 ```
 
 ## Localization/en.csv
@@ -8903,4 +9588,17 @@ dog_broken,"Broken"
 fix_dog,"Repair robot dog"
 mend_dog,"Mend armor"
 dog_say,"Woof!"
+# 挑战窗口的按钮 | challenge window button
+settings,"Sample settings"
+settings_desc,"Change the sample mod's settings."
+# 思索 | ponder
+ponder_tap,"Double tap"
+ponder_tap_1,"Double tap: one pull of the trigger fires two shots for {s1.cost} AP."
+ponder_tap_2,"The first shot took {s1.dealt} HP."
+ponder_support,"Call support"
+ponder_support_1,"Pick a tile: it is shelled, then strafed."
+ponder_support_2,"Everyone on that tile and next to it gets hit."
+# 人和动作 | figures and motions
+wave,"Wave"
+wave_desc,"Wave at them. Costs no AP"
 ```

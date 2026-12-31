@@ -308,12 +308,12 @@ The pierce line in the hit preview shows the likeliest person and the chance; th
 
 ## Make a gun that runs on energy cells
 
-The energy cell in the gun is the magazine, and reloading swaps the cell. All four vanilla energy cells work.
+The energy cell in the gun is the magazine, and reloading swaps the cell. All four vanilla energy cells work. Cells from other mods work in cell-fed guns, shock weapons and the turret with no registration, as long as they carry the vanilla tags `power_source_item`, `power_source_item_energy` (current charge) and `power_source_item_max_energy` (full charge). When you make a cell, call `PowerHelper.InitPowerSourceItem(item, fullCharge, 10)` and it gets all of them.
 
 **Step 1**: use caliber 7301 and make the magazine slot accept cells.
 
 ```csharp
-private static readonly HashSet<string> Cells = new HashSet<string> { "energy_credit", "energy_credit_ext", "energy_credit_breeder", "energy_credit_dis" };
+private static bool IsCell(GameItem it) => it.IsTag("power_source_item") && it.GetTagReadonly("power_source_item_max_energy").GetInt() > 0;
 
 private static GameItem CellPistol()
 {
@@ -327,7 +327,7 @@ private static GameItem CellPistol()
     AudioHelper.InitPistol(item);
     // firepower, style, reliability, recoil control, ergonomics, accuracy, caliber
     GunHelper.InitGun(item, 40, 50, 80, 50, 70, 60, 7301);
-    w.Item4.mayInventoryAddItemFunc = (it, inv) => Cells.Contains(it.identifier) && GeneralHelper.IsItemOwned(it);    // The magazine slot takes energy cells only
+    w.Item4.mayInventoryAddItemFunc = (it, inv) => IsCell(it) && GeneralHelper.IsItemOwned(it);    // The magazine slot takes energy cells only
     GunModHelper.EnableStockSlot(w.Item2);
     GunModHelper.EnableRailSlot(w.Item3);
     GunModHelper.EnableUnderbarrelSlot(w.Item5);
@@ -368,6 +368,7 @@ The shots in a cell are its energy divided by the energy per shot, rounded down:
 | Energy Cell (Mk. II) `energy_credit_ext` | 250 | 50 shots | 25 shots (10 each) |
 | Self Charging Energy Cell `energy_credit_breeder` | 100 | 20 shots | 8 shots (12 each) |
 | Disposable Battery `energy_credit_dis` | 1000 | 200 shots | 83 shots (12 each) |
+| Another mod's cell, for example 500 | 500 | 100 shots | 41 shots (12 each) |
 
 Enemies have no cells, so they never carry a gun that runs on them. These guns also leave no casings.
 

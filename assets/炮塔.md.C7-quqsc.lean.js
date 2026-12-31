@@ -1,0 +1,1 @@
+import{_ as i,o as h,c as r,a2 as a}from"./chunks/framework.D06E2E-6.js";const g=JSON.parse('{"title":"炮塔","description":"","frontmatter":{},"headers":[],"relativePath":"炮塔.md","filePath":"炮塔.md"}'),d={name:"炮塔.md"};function n(e,t,l,m,u,f){return h(),r("div",null,[...t[0]||(t[0]=[a("",31)])])}const w=i(d,[["render",n]]);export{g as __pageData,w as default};
