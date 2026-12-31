@@ -2490,6 +2490,48 @@ Without `gun`, `set_state` and `drop_state` mean the gun that was just fired or 
 
 Reloading on the route map does not call `reloaded`, so the state is also taken off at the start of each turn from any gun in hand that has rounds.
 
+## Items for the utility slots
+
+Interface version 18 and up. The two utility slots in the gear window only take registered items. Once registered, your item fits, and works while it is there.
+
+```csharp
+private static void Rangefinder(Func<string, object> lookup)
+{
+    var state = (Action<string, string, Row>)lookup("register_state");
+    var line = (Action<string, string, string, Row, object>)lookup("register_stat_line");
+    var slot = (Action<string, string, Row>)lookup("register_slot_item");
+    state("yourmod", "ranging", new Row { { "ends", "trip" } });
+    line("yourmod", "ranging_hit", "hit", new Row { { "side", "you" }, { "ways", new[] { "gun" } }, { "state", "ranging" }, { "row", "rangefinder_name" } }, 5);
+    slot("yourmod", "yourmod.rangefinder", new Row
+    {
+        { "desc", "rangefinder_slot" },
+        { "desc_nums", new object[] { "config:BipodRangeBonus", 5 } },   // The Long Night's own numbers are "config:name"
+        { "gives", "long_range" },      // Better distance for guns
+        { "state", "ranging" },         // There while it is in the slot
+    });
+}
+```
+
+This registers the effect. Add the item itself with `dir.Add`, as in [Melee, Plates and Throwables](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Melee,_Plates_and_Throwables.md).
+
+**How to tell it works**: point at the rangefinder, and its tooltip has a section for the utility slot with your line under it. Put it in a slot and the gun panel shows the longer best distance. Aim in a room, and the hit preview has a +5 line.
+
+`register_slot_item(string source, string itemId, Dictionary<string, object> fields)`.
+
+| Field | What to write |
+|---|---|
+| `desc` | (required) The line under "in the utility slot" in the item's tooltip, a localization key |
+| `desc_nums` | Numbers for {0}, {1}... in the description, one or a list |
+| `gives` | Built-in effects, one or a list: long_range better distance for guns, no_point_blank cannot shoot adjacent people, aim_stack aiming stacks, aim_part choose a body part when shooting, steady_burst steadier bursts, aim_holds_hurt keeps aim when hurt, pierce hits one person behind the target, spare_mag cheaper reloads at a hit penalty, quiet_steps harder to notice when moving, stamina_up higher stamina cap, half_fed half food use, slot_guard lets you block, dazzle lets you dazzle (it is lit like the flashlight, so you are seen from further away), pry lets you shove, free_drugs drugs cost no action points, more_dependence dependence grows faster |
+| `use_from_slot` | true: can still be used with a double click while in the slot |
+| `state` | Your own state (on = unit) put on the player while it is in the slot, for your stat lines, moments and buttons to look at; removed when it is taken out |
+
+- **Without `desc` it is rejected.** Items The Long Night already takes (bipod, flashlight, spare magazines and so on) cannot be registered again, nor can one another mod has registered. Any other wrong field is dropped on its own.
+- **Two of the same** count once. Two items with the same built-in effect also count once.
+- **Before the room is cleared** it can be taken out but not put back, like The Long Night's own.
+- **`state`** goes on the player. Set `ends` to `"trip"`: with anything shorter it is removed at that point and only comes back in the next room. Taking the item out removes it, and its variables with it.
+- **Your armor-piercing ammo** needs no registration: The Long Night goes by ammo type, so it fits and pierces one person behind the target.
+
 ## How it works
 
 **Order**: The Long Night's own come first, then other mods in alphabetical order of mod ID. Within one mod, fixed numbers come before functions.
@@ -2704,6 +2746,7 @@ When a preview shows what would happen from another tile, `distance` and the `x`
 | `hp`, `max_hp` | `int` | Health and maximum health |
 | `pain` | `int` | Pain, 0 to 100 |
 | `down` | `bool` | Whether they are down |
+| `bleeding` | `int` | 1 while bleeding, 0 otherwise. Only inside a room. Interface version 18 |
 | `states` | dictionary | Your states on this person: state name to a dictionary of fields. States of other mods are not visible |
 | `armor_dur` | `int[]` | Durability left on each armor piece. Only on the hero and allies wearing armor. Interface version 12 |
 
@@ -2819,6 +2862,7 @@ register_moment(string source, string name, string moment, Dictionary<string, ob
 | `reloaded` | The player has reloaded, swapped the cell of a gun or loaded an underbarrel grenade, inside a room. Not called on the route map or for the cell of a stun weapon. Interface version 9 | The player |
 | `hurt` | Someone lost health, including from bleeding and your own `lose_hp`. Called once per shot of a burst, and once per person for a blast of pellets. Also called for the hit that takes them down, after `downed`. Interface version 9 | The one who lost health |
 | `dropped` | Trial. An enemy with `carries` goes down, surrenders, or throws it down and flees in pain. Not called when he gets out of the door. Interface version 10 | The one who dropped it |
+| `cleared` | The room is announced as cleared, once per room; not called again when you come back. Interface version 18 | The player |
 
 - **Attacking inside `fired`**: `strike`, `strike_blast`, `shift` and `lay` all work. What you do there never calls `fired` again, and `extra` is true in any `hurt` it causes.
 - **`hurt` can only look**: the only actions are `look`, `get_state`, `set_state`, `drop_state`, `tell` and `stop`, because an attack may still be halfway through. To hit or damage someone in response, record it in a state here: for damage done by the player's gunfire, act in `fired`; for damage taken on the enemies' turn, act in that enemy's `acted`, where `strike` needs `by` set to whoever does the hitting (left out, it is that enemy, and nothing happens). `turn_end` is a whole round late. See the example below.
@@ -2941,7 +2985,7 @@ For `target`, write a person's number, or the dictionary from `who` or `look`. W
 | `add_pain` | `amount` -9999 to 9999, `target` | `done`: `int`, the actual amount | Adds pain; negative takes it off |
 | `add_ap` | `amount` -99 to 99, `target` | `done`: `int`, the actual amount | Adds AP; negative takes it off, down to 0. Works on the player and allies, returns 0 for enemies |
 | `add_stamina` | `amount` -999 to 999, `target` | `done`: `int`, the actual amount | Adds Stamina; negative takes it off, down to 0, up to the maximum. Only the player has Stamina, returns 0 for anyone else. No food or water cost, writes nothing to the log. Interface version 14 |
-| `break_attack` | `target`; `wind_up`, `bool`, false when left out | `ok`, and `why` when it was not stopped | Stops an enemy's attack for this round, see below |
+| `break_attack` | `target`; `wind_up`, `bool`, false when left out; `only` | `ok`, and `why` when it was not stopped | Stops an enemy's attack for this round, see below |
 | `turn_hostile` | `target`, or `all` set to true | `ok`, and `why` when nobody turned | Trial. Turns an enemy hostile, along with his pack or, if he is `neutral`, every other `neutral`; `all` means everyone standing in the room. Interface version 10 |
 | `revive` | `hp`, 1 to maximum health, 1 if omitted | `ok`: `bool` | Leaves the one going down with this much health. Only in `before_down` |
 | `stop` | Nothing | `ok`: `bool` | See below |
@@ -2967,6 +3011,7 @@ For `target`, write a person's number, or the dictionary from `who` or `look`. W
 - **`break_attack`** (interface version 9 and up): this round the enemy does not strike, fire, throw flashbangs or steal, and does not hit back during the player's turn; the Gate Captain's responses all stop. Moving, fleeing, reloading, healing and throwing smoke go on as usual. The player sees the damage crossed out and the red tiles gone, and the combat log says the attack was interrupted; nothing is written when he was not going to attack this round, and `ok` is still true. It lasts until all enemies have acted this round.
   - While the enemy is winding up or about to release a big attack, it is not stopped unless you write `wind_up`: `ok` is false and `why` is `wind_up`. With it, that attack is called off at once, and the enemy does not attack this round either.
   - `why` can also be `target` (no such person, already down, or not an enemy) or `over` (the fight has ended).
+  - With `only` set to `"gun"`, only shooting is stopped, and melee goes on. If the enemy was not going to shoot, nothing is stopped: `ok` is false and `why` is `gun`. This is the only word it takes for now; with any other, nothing is stopped and `why` is `only`. Interface version 18.
   - Stopping the same enemy again returns `ok` true and does not add another round.
 - **`tell`**: the keys are the name of the moment plus `.log` (combat log) and `.float` (text above the head). If one is missing, that part is not shown. `{0}` is the name of `who`, `{1}` the name of `target`, and `{2}` the `amount`.
 - **Losing health and gaining pain are not logged by themselves.** Use `tell` to let the player know.
@@ -3078,7 +3123,7 @@ Since interface version 10. **Trial**: names may still change.
 These open the base game's shop counter: their items on the left, the player's on the right, with the base game's price tablet and deals. They work wherever `show_dialog` works. A common place is the `act` of a dialog choice.
 
 ```csharp
-// A stall: three goods, buys at 70%, spends at most 200 per trip
+// A stall: three goods, buys at 70%, carries 200
 private static void Shop(Row ctx)
 {
     Do(ctx, "open_trade", new Row
@@ -3130,7 +3175,7 @@ Both accept:
 | `name` | The name of this stall. A stall is stocked once per trip; opened again, it keeps the remaining goods and money. | Required. |
 | `goods` | What they sell, up to 24 entries. Each is an item ID, or `item` and `count`, or `tier` and `challenge` (drawn as in `draw_loot`). | Sells nothing. |
 | `sell`, `buy` | The percentage of the normal price they ask and pay, 1 to 1000. | 100. |
-| `budget` | How many credits they can spend this trip. | No limit. |
+| `budget` | How many credits they carry; when you buy from them, half of what you pay is added back, as in the base game. | No limit. |
 
 `open_handover`:
 
@@ -3275,7 +3320,7 @@ ponder_tap_2,"The first shot took {s1.dealt} HP."
 
 ## Show your button
 
-Write `button:name` in `do` and the button you registered with `register_action` is pressed, along the same path as in a real fight. Write `button:name` in `on` and holding W on that button in the battle screen opens this explanation. Items in the small menus that open when you click a person or a thing are not recognized. For a complete example see `Support` in the sample mod's [GuidePonder.cs](https://raw.githubusercontent.com/Eric-szh/nightrun/main/sample_mod/GuidePonder.cs).
+Write `button:name` in `do` and the button you registered with `register_action` is pressed, along the same path as in a real fight. A button belonging to an ally kind is pressed by the first such ally on the field (carry the item with `packs` and press the deploy button first). Write `button:name` in `on` and holding W on that button in the battle screen opens this explanation. Items in the small menus that open when you click a person or a thing are not recognized. For a complete example see `Support` in the sample mod's [GuidePonder.cs](https://raw.githubusercontent.com/Eric-szh/nightrun/main/sample_mod/GuidePonder.cs).
 
 In an explanation your button's functions cannot see what the player really carries or how much money they have. If your button checks for an item or money, write `carried` and `cash` in `you`:
 
@@ -3294,7 +3339,7 @@ In an explanation your button's functions cannot see what the player really carr
 | `title` | Title, a localization key | Rejected |
 | `steps` | Step by step, a list of dictionaries | Rejected |
 | `on` | What opens it when pointed at, a list, see the next table | Only in the handbook |
-| `group` | Handbook section: `armor`, `shooting`, `guns`, `melee`, `foes`, `stealth`, `controls`, or your own localization key | Your mod's own section |
+| `group` | Category in the Ponder directory and handbook, one or a list (the directory lists it under each, the handbook under the first): `controls`, `resource`, `shooting`, `guns`, `care`, `armor`, `melee`, `gear`, `foes`, `stealth`, `identity`, `food`, `drugs`, `leave`, or your own localization key | Your mod's own section |
 | `order` | Lower comes first when one thing has several | Registration order |
 | `icon` | Picture at the top left: an item ID, or the name of one of the game's icons (`nr_icon_...`) | The first item in `on`, else the Night Handbook |
 | `map` | A small room, strings drawn like site rooms, no people, exactly one `P`, at most 7 wide and 3 high | An empty floor |
@@ -3325,6 +3370,10 @@ What you can write in `on`:
 | `parts`, `firepower` | Attachments on the gun, work the gun out with this Firepower |
 | `melee`, `other`, `armor` | Melee weapon, other hand, armor |
 | `items` | How many of `food`, `water`, `bandage`, `wire`, `crowbar` |
+| `slot` | One item in the utility slot (something with an effect there, such as `flashlight` or `match_barrel`), only read from the opening `you` | Nothing |
+| `care` | Gun maintenance in percent (read for `you` and for people in `foes`) | 100 |
+| `packs` | `you` only: deployable items in the utility slots, a list of `{ item, states, hp, energy }` | Nothing |
+| `hp`, `fed`, `water`, `pain`, `scarf` | `you` only: starting HP, Satiety, Hydration, Pain, headscarf durability. Writing `fed`, `water` or `pain` draws the side bars | Nothing |
 | `carried`, `cash` | What your buttons see as carried and as money |
 
 Each person in `foes` takes `at` (required), `hp`, `gun`, `look` (enemy name), `armor`, `mood`, `face`, `turn`, `card`. `mood`: `hostile` acts, `unaware` has not spotted you, `challenge` is challenging you, `trade` waits to deal. A still target if left out.
@@ -3336,11 +3385,11 @@ A step is a small dictionary with exactly one of these:
 | Write | What it does |
 |---|---|
 | `say` | Shows a line. `at` points its line at someone or a tile, `sec` sets how long it stays |
-| `do` | Really does it: `shoot`, `reload`, `ammo`, `mode`, `aim`, `move`, `charge`, `light`, `heavy`, `end_turn`, `volley`, `band`, `bolt`, `undo`, `search`, `open`, `wire`, `crowbar`, `bandage`, `rescue`, `give`, or `button:name` |
+| `do` | Really does it: `shoot`, `reload`, `ammo`, `mode`, `aim`, `move`, `charge`, `light`, `heavy`, `end_turn`, `volley`, `band`, `bolt`, `undo`, `search`, `open`, `wire`, `crowbar`, `bandage`, `rescue`, `give`, `watch`, `retaliate`, `dazzle`, `breathe`, `twin`, `cqb`, `pry`, `clear`, `flash`, `smoke`, `head`, `arm`, `leg`, `junk`, `casing`, `laser`, `eat`, `drink`, `ingest` (these three need `item`, see `steps.item` in the field reference), or `button:name` |
 | `click` | Like `do`, only `reload`, `ammo`, `mode`, `aim`, `charge`, `end_turn`, `undo`; a mouse pointer presses the button first |
 | `show`, `hide` | Who comes on, who leaves. Anyone with a `show` step starts off stage |
 | `foe` | An enemy shoots at the hero, write `shoot`, and who in `by` |
-| `hold`, `put` | The hero changes gear; puts a box or a wall on a tile |
+| `hold`, `put` | The hero changes gear; puts a box, a wall or an alarm (`alarm`) on a tile |
 | `focus`, `glow`, `point` | Zooms in on a place, flashes a frame, the mouse pointer clicks |
 | `hover`, `select`, `menu`, `pack`, `intents` | Point at, select, open the small menu, open the backpack, turn Intents on |
 | `tag`, `tiles` | Shows a hit tag, lights up tiles |
@@ -3355,7 +3404,7 @@ Fields that go with a step:
 | `want` | Which shots hit, `"100100"` |
 | `as` | Names the step so lines can use its numbers |
 | `rounds`, `mode` | What to switch to when `do` is `ammo` or `mode` |
-| `need` | The step must also produce `bleed`, `stray:name` or `end:x,y` |
+| `need` | The step must also produce `bleed`, `jam`, `stray:name` or `end:x,y` |
 | `slow` | 1 to 9: the first shot of a `do` hangs in front of the target until this many following lines are said |
 | `off` | `true`: the step is not shown, only counted |
 | `by`, `right` | Who shoots in `foe`; `point` uses the right button |
@@ -4379,6 +4428,123 @@ private static void FollowTheCamp(Row site)
 - **People placed by budget**: with `budget`, The Long Night draws people from your list by threat and places them on the cells marked in `spots` and `budget_spots`. Your own enemies need a `cost`.
 - **Brutes**: you can write `grunts` already, but The Long Night has not released them, so nobody comes yet.
 
+## Events for tonight
+
+Interface version 18 and up. "Tonight" on the objective board, such as Packed or Power Outage, can have events of your own. They are drawn together with The Long Night's, at most one per site each night.
+
+What an event does comes from two places, and you can use both: built-in effects (more people, a blackout, some people with guns), which are fields; and your own, through `state`, which your modifiers, moments and buttons look for. This one brings one more person and takes 10 off everyone's hit chance with guns:
+
+```csharp
+private static void Leak(Func<string, object> lookup)
+{
+    var state = (Action<string, string, Row>)lookup("register_state");
+    var line = (Action<string, string, string, Row, object>)lookup("register_stat_line");
+    var tonight = (Action<string, string, Row>)lookup("register_tonight");
+    state("yourmod", "leak", new Row { { "on", "room" }, { "ends", "room" } });
+    // Steam blocks the view: 10 less hit chance for everyone's guns
+    line("yourmod", "leak_hit", "hit", new Row { { "side", "all" }, { "ways", new[] { "gun" } }, { "state", "leak" }, { "row", "leak" } }, -10);
+    tonight("yourmod", "leak", new Row
+    {
+        { "name", "leak" },
+        { "desc", "leak_desc" },
+        { "desc_nums", 10 },                                              // Fills {0} in the description
+        { "sites", new[] { "nightrun.rat_storage", "yourmod.depot" } },   // The rat site and your own
+        { "more", 1 },                                                    // One more person on the whole site
+        { "state", "leak" },                                              // Put on every room
+    });
+}
+```
+
+**How to tell it works**: look at the rat site or your own site on the objective board. On a night when it is drawn, "Tonight" says Leaking Pipes, and the description ends with the name of your mod. Shoot in a room and the hit preview has a -10 line.
+
+`register_tonight(string source, string name, Dictionary<string, object> fields)`. Registering the same `source` and `name` again replaces the event.
+
+| Field | What to write |
+|---|---|
+| `name` | (required) Name on the objective board, a localization key |
+| `desc` | (required) Description on the objective board, a localization key |
+| `desc_nums` | Numbers for {0}, {1}... in the description, one or a list |
+| `sites` | Where it can happen: a site ID or a list of them; "listed" means only at sites whose register_site names it under `tonight`; everywhere if left out |
+| `news` | Vanilla news event IDs it goes with, one or a list; on such a day the draw is among the matching ones, not the general ones. General if left out |
+| `more` | How many more people; more rats where extras come out of holes, for the whole location, 0 to 20 |
+| `fewer` | How many fewer people, for the whole location, 0 to 20 |
+| `fewer_who` | Who is missing: any (default) or thieves |
+| `come_back` | The missing ones return a few turns in, carrying goods. Whoever returns is a thief with a pipe, so use it with `fewer_who` = `thieves` |
+| `door_guards` | How many more people in the room with containers next to the entrance, for the whole location, 0 to 20. They are people, not rats, even where extras come out of holes |
+| `to_gun` | How many melee people carry a gun instead, for the whole location, 0 to 20 |
+| `to_pipe` | How many thieves with pistols carry a pipe instead, for the whole location, 0 to 20; nobody else changes |
+| `dark` | Blackout |
+| `wary` | Everyone inside is wary from the start |
+| `barter` | People waiting to talk trade goods for food and drink |
+| `high` | Cartel guards are high: shorter sight, more health. Nobody else changes |
+| `empty_box` | One container is empty |
+| `goods` | One more item in the core room's container, drawn from these item IDs, one or a list |
+| `pack_goods` | Part of the goods is moved to the container next to the entrance |
+| `state` | Your own state (on = room) put on every room except the boss room, for your stat lines, moments and buttons to look at |
+
+- Numbers such as `more` and `to_gun` can also be `"config:name"`, which follows The Long Night's settings.
+- **Tied to the news**: with `news`, it only happens on a day when the paper has that story, and the board shows the headline too.
+- **A wrong required field, `sites` or `news` rejects the whole event.** Any other wrong field is dropped on its own, with the reason in the log.
+- **Register the `state` first**, with `on` set to `"room"`. If it is missing or belongs on people, only this field is ignored and the log says so once.
+- If the player turns your mod off, a trip that already drew the event still plays through, without your effects.
+
+## Challenges
+
+Interface version 18 and up. Adds an option to the challenge window. Its points and supplies follow The Long Night's own rules.
+
+```csharp
+private static void Tired(Func<string, object> lookup)
+{
+    var state = (Action<string, string, Row>)lookup("register_state");
+    var line = (Action<string, string, string, Row, object>)lookup("register_stat_line");
+    var challenge = (Action<string, string, Row>)lookup("register_challenge");
+    state("yourmod", "tired", new Row { { "on", "room" }, { "ends", "room" } });
+    line("yourmod", "tired_walk", "cells", new Row { { "side", "you" }, { "ways", new[] { "my_walk" } }, { "state", "tired" } }, -1);
+    challenge("yourmod", "tired", new Row
+    {
+        { "name", "tired" },
+        { "desc", "tired_desc" },
+        { "desc_nums", new[] { 1, 10 } },
+        { "points", 2 },
+        { "hp_pct", 10 },        // Enemies have 10% more health
+        { "state", "tired" },    // Put on every room of a trip with this checked
+    });
+}
+```
+
+`register_challenge(string source, string name, Dictionary<string, object> fields)`. Registering the same `source` and `name` again replaces the challenge.
+
+| Field | What to write |
+|---|---|
+| `name` | (required) Name in the challenge window, a localization key |
+| `desc` | (required) One-line description in the challenge window, a localization key |
+| `desc_nums` | Numbers for {0}, {1}... in the description, one or a list |
+| `points` | (required) Points per level, 1 to 5; more points mean more supplies and a higher cap |
+| `levels` | Number of levels, 1 to 5, default 1; the numbers below are per level |
+| `sites` | Where it can happen: a site ID or a list of them; "listed" means only at sites whose register_site names it under `challenges`; everywhere if left out |
+| `need_lookout` | Where people are not hostile by default, the lookout challenge has to be picked first |
+| `more` | More people in the whole location; more rats where extras come out of holes, per level, 0 to 20 |
+| `to_gun` | How many melee people carry a gun instead, per level, 0 to 20 |
+| `armored` | How many people wear armor plates, per level, 0 to 20 |
+| `hp_pct` | Extra enemy health in percent, per level, 0 to 200 |
+| `damage_pct` | Extra enemy damage in percent, per level, 0 to 200 |
+| `hit` | Percentage points added to enemy hit chance, per level, 0 to 50 |
+| `move` | Extra cells enemies move each turn, per level, 0 to 5 |
+| `heal_cut_pct` | Percent less healing from your medical items; the total is capped, per level, 0 to 100 |
+| `wound_pct` | Percent of your maximum health missing at the start; at least 1 point is left, per level, 0 to 100 |
+| `wary` | Everyone inside is wary from the start, and nobody trades on this trip |
+| `enemy_first` | Enemies act once more as soon as they enter combat |
+| `firepower` | Guns of armed enemies are half a tier better per level, two levels at most in total |
+| `no_insurance` | No insurance for this trip |
+| `light` | One weapon in both hands together, not to be changed during the trip |
+| `state` | Your own state (on = room) put on every room, for your stat lines, moments and buttons to look at; if it has a level variable, the picked level is written there |
+
+- **Levels**: with `levels`, every number is per level, so three levels give three times as much. To make your `state` follow the level, give the state a variable called `level`; The Long Night writes the picked level into it.
+- **Several at once**: the same effect from different challenges adds up. Healing stops dropping at The Long Night's own limit, and guns get at most two levels better.
+- **Where it goes**: after The Long Night's own and before Expert and Master, with your mod's name in brackets. Expert and Master never lock it.
+- **If the player turns your mod off**: what they picked is kept but neither counted nor shown, and it is still picked when the mod is back.
+- **A wrong required field, `levels` or `sites` rejects the whole challenge.** Any other wrong field is dropped on its own.
+
 ## Buttons in the challenge window
 
 Interface version 14 and later. When the player clicks "Challenge" on the target board, your button can sit in the challenge window, left of the page controls, and open your own settings window.
@@ -4596,7 +4762,7 @@ private static void RegisterCrate()
     {
         { "front", new[] { 5, 13, 37, 19 } },        // The front in the picture: left, top, width, height
         { "top", new[] { 9, 1, 32, 12 } },           // The top in the picture
-        { "high", 60 }, { "deep", 70 },              // 0.6 tiles high, 0.7 tiles deep
+        { "deep", 70 },                              // 0.7 tiles deep
     });
 }
 ```
@@ -4610,7 +4776,7 @@ The second argument is the picture, written as "mod ID:picture name". A thing wi
 | `top` | Which part is the top. For `round`, the round opening; not used by `board`. | Filled with the colors of the front's top row. |
 | `side` | Which part is the side, `box` only. | The front is used. |
 | `rise` | What still stands on top: flames in a barrel, a lamp on a cabinet. Not used by `board`. | Nothing. |
-| `high` | Height in percent of a tile, 5 to 300. | 80. |
+| `high` | Height in percent of a tile, 5 to 300. Ignored on waist-high cells that stop bullets (boxes, cover): a registered thing there is drawn 0.8 tile high, as the rules block. Unregistered paper sheets are stretched up to 0.8 if lower, and pressed down by at most 15% if taller. | 80. |
 | `wide` | Width in percent of a tile, 5 to 300. | 90. |
 | `deep` | Depth in percent of a tile, 5 to 100. Not used by `board`. | 90. |
 | `glow` | `true`: stays bright in the dark, for lamps and screens. | Darkens with the room. |
@@ -4715,8 +4881,8 @@ To list these fields from code, use `site_fields`. It returns field name → des
 | `jobs` | How many people offer a job (register_job) tonight, 0 to 50, drawn from those present who have one; all of them if left out |
 | `boss` | Boss room settings; without a station that has boss = true they do nothing |
 | `armed_swap` | Who gets a gun on Armed to the Teeth (challenge or tonight's event): scavenger, trader, thief, thief_knife, cartel_melee, one or a list; nobody if left out |
-| `challenges` | Which of the challenges that only some sites have can be picked here: armed, lookout, firepower; none if left out, the other challenges are always there |
-| `tonight` | Which of tonight's events that only some sites have can happen here: armed, lower_blackout, mob_justice, new_guns, gun_buyers, pickpockets, barter, relief, fresh_trash, packed, testing; none if left out, the other events are always possible |
+| `challenges` | Which of the challenges that only some sites have can be picked here: armed, lookout, firepower, or one registered earlier with register_challenge and sites = listed (in full, mod_id:name, if another mod has it); none if left out, the other challenges are always there |
+| `tonight` | Which of tonight's events that only some sites have can happen here: armed, lower_blackout, mob_justice, new_guns, gun_buyers, pickpockets, barter, relief, fresh_trash, packed, testing, or one registered earlier with register_tonight and sites = listed (in full, mod_id:name, if another mod has it); none if left out, the other events are always possible |
 | `tonight_text` | Tonight's event to its description on the objective board, a localization key; the same names as tonight, and the ones that happen everywhere (crowded, sparse, blackout) |
 | `grunts` | Brutes, extra people in large rooms, a dictionary, see below; none if left out. The Long Night has not released brutes yet, so nobody comes for now |
 | `grudge` | Whether the enemy from the Old Grudge trait comes: none (default), common with an ordinary good gun, cartel with one from the cartel |
@@ -5295,7 +5461,7 @@ An action is a `Func<Dictionary<string, object>, Dictionary<string, object>>`: p
 | `cash() → value` | `arrive`, `room_done` | How many credits the player has |
 | `pay(amount) → ok` | `arrive`, `room_done` | The player pays amount credits; if short, nothing is paid, ok is false and why is cash |
 | `earn(amount, stolen) → ok` | `arrive`, `room_done` | The player receives amount credits. stolen = true: counts as stolen goods, costs standing if you were spotted, and is lost if you go down or give up |
-| `carried() → items` | `arrive`, `room_done` | What the player carries, one dictionary each: no, id, count, uses, where |
+| `carried() → items` | `arrive`, `room_done` | What the player carries, one dictionary each: no, id, count, uses, where, grid |
 | `take_item(item, count, uses, ground) → ok count uses` | `arrive`, `room_done` | Take something the player carries. item is an item id or a no from carried; count pieces or uses charges, one piece if omitted; ground = true also takes from the ground. Takes nothing when short. Returns what is left in count and uses |
 | `give_item(item, count, stolen) → ok` | `arrive`, `room_done` | Give count pieces (1 to 10); they go to the ground first, the rest to the loot window. stolen = true: counts as stolen and carries heat |
 | `draw_loot(tier, challenge, stolen) → ok` | `arrive`, `room_done` | Draw one item from a tier of this site's loot table and give it; tier is common, good, hot or jackpot. Challenges and alert count; challenge = false ignores challenges. stolen = true: counts as stolen and carries heat |
@@ -5783,6 +5949,7 @@ If `source` or `like` is wrong, the whole enemy is rejected. If any other field 
 | `feels_pain` | false: he feels no pain |
 | `dash` | false: a rat copy does not dash away after biting |
 | `firm` | true: never surrenders, never flees from wounds or being alone |
+| `affix` | Elite affix; with it he is an elite from the start: shield, pierce_cover, retaliate, swift, frenzy, overwatch, cover, last_stand, wrecker, or one registered with register_elite_affix (short name for your own, "mod_id:name" for another mod's); not for rat copies |
 | `mute` | true: never calls out to others |
 | `pack` | Trial. Name of the pack he belongs to, any text: when one turns hostile, the whole pack does |
 | `guard` | Trial. Watches over a circle this many cells in radius, 0 to 20, outlined on the floor: leaves you alone until you or an ally steps inside or attacks anyone in the room; the room is not cleared until they are dealt with |
@@ -5964,6 +6131,67 @@ Once registered, a card is written in `deck` like the existing ones. `gun_deck` 
 - **How long it stays**: the end of the round it appeared in counts as the first. With 3, it lasts through three round ends.
 - **It stays whether or not anyone was hit.** Only `chase` needs a hit, and leaves it under whoever was hit.
 - When the player clicks a distant cell, the automatic path goes around it if there are enough moves, and straight through if not. It is gone once you leave the room.
+
+## Elite affixes
+
+Interface version 18 and up. The affix named on the mark over an elite's head, such as Shield or Swift. You can add your own, or give one to your own enemy from the start.
+
+```csharp
+private static void ThickSkin(Func<string, object> lookup)
+{
+    var state = (Action<string, string, Row>)lookup("register_state");
+    var line = (Action<string, string, string, Row, object>)lookup("register_stat_line");
+    var affix = (Action<string, string, Row>)lookup("register_elite_affix");
+    state("yourmod", "thick_skin", new Row { { "ends", "room" } });
+    line("yourmod", "thick_skin", "taken", new Row { { "side", "foe" }, { "state", "thick_skin" } }, -4);   // Loses 4 less per hit
+    affix("yourmod", "thick_skin", new Row
+    {
+        { "name", "thick_skin" },
+        { "desc", "thick_skin_desc" },
+        { "desc_nums", 4 },
+        { "gives", "last_stand" },      // Plus a built-in effect
+        { "grudge", true },             // The Old Grudge enemy can draw it too
+        { "state", "thick_skin" },      // Put on him
+    });
+}
+```
+
+**Making it appear**:
+
+- Write `affix` on your own enemy and he is an elite from the start: the short name for your own, one of the nine words under `gives` for The Long Night's, `"mod_id:name"` for another mod's. His health is what you wrote, or that of whoever he copies.
+- With `grudge`, the enemy from the Old Grudge starting trait can draw it as well, along with The Long Night's four.
+- `gun`, `melee` and `needs_ally` are for random elites in ordinary rooms, which The Long Night has not released yet.
+
+```csharp
+private static Row Brute()
+{
+    return new Row
+    {
+        { "source", "yourmod" },
+        { "like", "scavenger" },
+        { "name", "yourmod:brute" },
+        { "affix", "thick_skin" },                   // An elite from the start, with this affix
+        { "hp", 120 },
+    };
+}
+```
+
+`register_elite_affix(string source, string name, Dictionary<string, object> fields)`. Registering the same `source` and `name` again replaces the affix.
+
+| Field | What to write |
+|---|---|
+| `name` | (required) Name of the affix, shown on the mark over his head, a localization key |
+| `desc` | (required) Description shown when you point at the mark, a localization key |
+| `desc_nums` | Numbers for {0}, {1}... in the description, one or a list |
+| `gives` | Built-in effects, one or a list: shield less damage from the front, pierce_cover ignores half cover when shooting, retaliate hits back in melee, swift moves further, frenzy acts more when his people fall, overwatch his people never surrender, cover his people take bullets for him, last_stand acts more at low health, wrecker goes for your allies first |
+| `gun` | Whether elites with guns can draw it, default true |
+| `melee` | Whether melee elites can draw it, default true |
+| `needs_ally` | true: only drawn on trips where the player brought something that can be deployed as an ally |
+| `grudge` | true: the enemy from the Old Grudge trait can draw it as well; default false |
+| `state` | Your own state (on = unit) put on him, for your stat lines and moments to look at; it stays when he goes down |
+
+- **Register the `state` first**, on people, with `ends` set to `"room"`. With anything shorter it is removed at that point and not put back.
+- **If the player turns your mod off**: saved elites are still elites, without the affix.
 
 ## Let your code decide how enemies fight
 
@@ -6407,7 +6635,7 @@ An ally whose `control` is `self` and that has a `brain` acts after the player e
 | `units` | array of dictionaries | Everyone in the room, the same as `units` for commanders, see [what your function receives](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#what-your-function-receives). |
 | `room` | dictionary | Your states on this room: state name to fields. |
 | `ap`, `stamina` | integer | The AP and stamina it has left. |
-| `moves` | array of dictionaries | The tiles it can reach this time, one each: `move` (`x`, `y`), `steps` walked, `ap` cost. Tiles farther away are not listed. |
+| `moves` | array of dictionaries | The tiles it can reach this time, one each: `move` (`x`, `y`), `steps` walked, `ap` cost. Tiles farther away are not listed. Neither are tiles it could only reach by stepping on something that hurts it, unless there is no other way to a hostile unit (or to the hero, when nobody is hostile). |
 | `acts` | array of dictionaries | The buttons it can press now, one each: `act`, `ap`, `stamina`, plus one of `target`, `cell` or `dir`. |
 | `map`, `smoke`, `pools`, `foe_traps` | as for commanders | Terrain, smoke, areas left on the ground, traps. |
 | `round`, `site`, `boss`, `difficulty` | as for commanders | Round number, site, whether it is a boss room, difficulty. |
@@ -6594,7 +6822,7 @@ A wrong `name`, `who`, `state`, `items` or `pick` refuses the whole button. A wr
 | `icon` | Picture on the button. | The name is shown. |
 | `who` | Who has it: `hero`, `ally` (every ally), an ally's registered name, or a list. An ally of another mod is `"mod_id:name"`. | `hero`. |
 | `state` | Only while this state is on the person or the room, written like `state` for modifiers. Gun states are not accepted; to check a gun, read `guns` on the `hero` in `can`. | No state needed. |
-| `items` | Only while holding or slotting one of these item IDs. Slots only know what The Long Night itself accepts, and the backpack does not count. | No item needed. |
+| `items` | Only while holding or slotting one of these item IDs. Slots know what The Long Night accepts and what `register_slot_item` adds; anything giving `dazzle` also counts as a flashlight, `pry` as a crowbar. The backpack does not count. | No item needed. |
 | `pick` | What to pick after pressing: `none`, `unit` (a person), `near` (an empty adjacent tile), `cell` (a tile), `dir` (up, down, left or right), `dir8` (those plus the four diagonals), `thing` ([something on a tile, a tile or a person](#buttons-on-things)). | `none`. |
 | `on` | With `pick` = `thing`: which kinds it applies to, one or a list, see below. | Required with `thing`. |
 | `at` | With `cell` in `on`: which tiles, a list of `{x, y}` or a function returning one. Interface version 9. | Required with `cell`. |
@@ -6869,7 +7097,8 @@ It returns `ok` and `items`, one dictionary per item or stack:
 | `id` | Item ID. |
 | `count` | How many are in the stack. |
 | `uses` | Uses left: for the game's items with a use count, salve and rubbing alcohol, and rounds for ammo. -1 for items without uses. |
-| `where` | `left` or `right` hand, `utility`, `backpack` or `pocket` (also first aid vest slots and pockets added by other mods). |
+| `where` | `left` or `right` hand, `utility`, `backpack` or `pocket` (also first aid vest slots and pockets added by other mods). Also `pocket` for a [registered grid](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md#count-a-grid-on-armor-as-carried). |
+| `grid` | The registered grid it is in: `"mod id:name"`, such as `"yourmod:pouch"`, or an empty string. A registered grid on a backpack is named too. Interface version 19 and up. |
 
 `use_item` uses up an item, or some of its uses. It first checks that the item is still there and that there is enough of it.
 
@@ -7032,7 +7261,7 @@ Actions in button and moment functions:
 - A room holds at most 12 pieces of cover (`tall` counts too), 20 other objects and 60 tiles of patches.
 - Enemy commander functions also receive `ground`, in the same form as the `ground` action.
 - To have it there from the start, skip `lay` and write it in the `legend` of your site (trial), see [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md). It is still there when the player comes back. A patch that would hurt the hero is not laid on the tile the hero starts on.
-- Enemies on patrol or checking a noise walk in straight lines and ignore `avoid`. Anyone pushed or dragged into a patch still sets it off.
+- Enemies that have not noticed the player (on patrol, wandering, or checking a noise) also walk around `avoid`. When there is no way around, enemies take the path with the fewest harmful tiles. Straight-line charges do not go around, and anyone pushed or dragged into a patch still sets it off.
 
 ### Cover two tiles wide
 
@@ -8011,12 +8240,13 @@ Ask The Long Night something from code, or get told when a Night Run starts or e
 | A gun's Night Run damage, hit chance, magazine and so on | [gun_stats](#gun_stats) |
 | What The Long Night adds to an item's tooltip | [item_tooltip](#item_tooltip) |
 | How many people a weapon has taken down | [weapon_kills](#weapon_kills) |
+| Which gear is worn or held now | [gear_item](#gear_item) |
 | The value of one of The Long Night's settings | [read_config](#read_config) |
 | Which fields a registration takes | [Functions that list fields](#functions-that-list-fields) |
 | When a Night Run starts and ends | [Messages](#messages) |
-| What the player destroyed, and which boss prize they opened | [Messages](#messages) |
+| When the player changes gear, what they destroyed, and which boss prize they opened | [Messages](#messages) |
 
-Two functions work the other way round: when your mod changes a gun, call [gun_changed](#gun_changed) to tell The Long Night. To keep some items when the player goes down, use [register_keepsake](#keep-items-when-the-player-goes-down). To read and write the traits of a rat, use `traits_of` and `set_traits`, see [Give rats new traits](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#give-rats-new-traits).
+Three functions work the other way round: when your mod changes a gun, call [gun_changed](#gun_changed) to tell The Long Night. To keep some items when the player goes down, use [register_keepsake](#keep-items-when-the-player-goes-down). To count a grid on armor as carried, use [register_carried_grid](#count-a-grid-on-armor-as-carried). To read and write the traits of a rat, use `traits_of` and `set_traits`, see [Give rats new traits](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#give-rats-new-traits).
 
 ## Ask once
 
@@ -8290,6 +8520,30 @@ private static int Kills(GameItem weapon)
 }
 ```
 
+### gear_item
+
+The item in a gear slot now, such as the armor being worn.
+
+```csharp
+Func<string, GameItem>
+```
+
+| Parameter | What to pass |
+|---|---|
+| 1st | Which slot: `nightrun_left`, `nightrun_right`, `nightrun_armor`, `nightrun_armor2`, `nightrun_utility` or `nightrun_utility2` |
+
+- **Returns**: the item. `null` when the slot is empty, when the player is not on a Night Run, or when the name is wrong.
+- Available from interface version 19.
+
+```csharp
+private static GameItem WornArmor()
+{
+    var worn = ModHelper.Lookup<Func<string, GameItem>>("nightrun", "gear_item");
+    if (worn == null) return null;
+    return worn("nightrun_armor") ?? worn("nightrun_armor2");
+}
+```
+
 ### gun_changed
 
 Tells The Long Night that a gun has changed, so that it works out the numbers again.
@@ -8360,6 +8614,10 @@ The Long Night can list the fields a registration takes. Print them during devel
 | `ally_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_ally` takes |
 | `action_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_action` takes |
 | `challenge_button_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_challenge_button` takes |
+| `tonight_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_tonight` takes |
+| `challenge_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_challenge` takes |
+| `elite_affix_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_elite_affix` takes |
+| `slot_item_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_slot_item` takes |
 | `trait_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_trait` takes |
 | `ground_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_ground` takes |
 | `turret_part_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_turret_part` takes |
@@ -8398,6 +8656,10 @@ Get these with `Lookup` too. The page on the right explains how to use them.
 | `register_site` | `Action<string, Row>` | Adds a site | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md) |
 | `register_site_moment` | `Action<string, string, string, string, Row, Action<Row>>` | Does something when the player sets out for your site, enters a room, or finishes | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md) |
 | `register_challenge_button` | `Action<string, string, Row, Action<Row>>` | Adds your own button to the challenge window | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#buttons-in-the-challenge-window) |
+| `register_tonight` | `Action<string, string, Row>` | Adds one of tonight's events | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#events-for-tonight) |
+| `register_challenge` | `Action<string, string, Row>` | Adds a challenge | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#challenges) |
+| `register_elite_affix` | `Action<string, string, Row>` | Adds an elite affix | [Enemies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#elite-affixes) |
+| `register_slot_item` | `Action<string, string, Row>` | Lets an item go in the utility slots | [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#items-for-the-utility-slots) |
 | `register_locked_box` | `Action<string, string, Row>` | Trial. Adds a kind of locked box | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#place-a-locked-box) |
 | `register_event` | `Action<string, Row>` | Adds a "?" event | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#reference-register_event) |
 | `register_person` | `Action<string, Row>` | Trial. Adds a person who stands in a room | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#reference-register_person) |
@@ -8410,6 +8672,7 @@ Get these with `Lookup` too. The page on the right explains how to use them.
 | `register_ground` | `Action<string, string, Row>` | Adds something that lies on a tile | [Allies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#things-on-tiles) |
 | `register_trait` | `Action<string, string, Row>` | Adds a rat trait | [Allies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#give-rats-new-traits) |
 | `register_keepsake` | `Action<string, string, Func<GameItem, bool>>` | Decides which items are kept when the player goes down | [Keep items when the player goes down](#keep-items-when-the-player-goes-down) |
+| `register_carried_grid` | `Action<string, string, Func<GameInventory[]>>` | Counts a grid on armor as carried | [Count a grid on armor as carried](#count-a-grid-on-armor-as-carried) |
 
 ## Keep items when the player goes down
 
@@ -8466,7 +8729,7 @@ Action<string, string, Func<GameItem, bool>>
 **What happens to kept items**
 
 - They go back to the store, and a notice says where. If the store is full they go to the Temporary Storage Bay. If that is full too, they are lost. With insurance, the player's own items that are still being carried are safe anyway: they come home as usual, with no notice.
-- If you keep a container, everything inside it is kept. You do not have to answer yes for each item.
+- If you keep a container, everything inside it is kept. You do not have to answer yes for each item. To keep a grid, check whether the item's `parentInventory` is that grid, as in [Keep a whole grid when the player goes down](#keep-a-whole-grid-when-the-player-goes-down).
 - Stolen goods that are kept still cost reputation. When the player goes down or gives up, only the ones that were kept count.
 - The number of lost items in the summary leaves out the ones that were kept.
 
@@ -8476,9 +8739,129 @@ Action<string, string, Func<GameItem, bool>>
 
 **If it fails**: when the function throws an exception, that item is not kept and the other items are still asked about. One line goes to the log; the same error is only logged once. Once the player turns your mod off, it is no longer called.
 
+## Count a grid on armor as carried
+
+Your mod adds a grid to armor, for example a magazine pouch on a vest. Once you register it, the ammo and medicine inside count the same as in the backpack. Without this, The Long Night treats them as parts fitted to the armor, and reloading cannot find them. Available from interface version 19.
+
+**When to use it**: the grid is on an item in a gear slot, such as armor. A grid on the backpack itself already counts and does not need this.
+
+Register once, in `ModHook.OnModItemDirectoryInit`. The function returns the grids that exist now. The Long Night calls it whenever it counts items, so you do not need to register again after a load or a change of armor:
+
+```csharp
+// Your grid on the armor worn now. Look it up every time, do not store it
+private static GameInventory[] PouchGrids()
+{
+    var worn = ModHelper.Lookup<Func<string, GameItem>>("nightrun", "gear_item");
+    var grids = new List<GameInventory>();
+    if (worn == null) return grids.ToArray();            // No Long Night, or below version 19
+    foreach (string slot in new[] { "nightrun_armor", "nightrun_armor2" })
+    {
+        GameItem armor = worn(slot);
+        if (armor == null) continue;                     // Nothing worn in this slot
+        GameInventory pouch = FindPouch(armor);
+        if (pouch != null) grids.Add(pouch);
+    }
+    return grids.ToArray();
+}
+
+// Replace with your own way to tell your grid. This one looks for a 4 by 1 grid on the armor
+private static GameInventory FindPouch(GameItem armor)
+{
+    foreach (GameGridInventory grid in GraphUtils.FindAllChildrenType<GameGridInventory>(armor))
+        if (grid.GetParentItem() == armor && grid.inventoryShape.width == 4 && grid.inventoryShape.height == 1) return grid;
+    return null;
+}
+
+private static void CarryPouch()
+{
+    var carry = ModHelper.Lookup<Action<string, string, Func<GameInventory[]>>>("nightrun", "register_carried_grid");
+    if (carry == null) return;
+    carry("yourmod", "pouch", PouchGrids);
+}
+```
+
+### register_carried_grid
+
+```csharp
+Action<string, string, Func<GameInventory[]>>
+```
+
+| Parameter | What to pass |
+|---|---|
+| 1st | Your mod ID |
+| 2nd | A name you choose, without colons or vertical bars. Registering the same name again replaces the earlier one |
+| 3rd | The function. It returns the grids that exist now, or an empty array or `null` if there are none |
+
+**Once registered, items in the grid**
+
+- Count as spare ammo and are used when reloading. Medicine, food and drink can be used by double-clicking. Spare cells, key cards, 25 mm grenades, fabric, gun parts and tools all count as carried.
+- Count toward the insurance premium and can be stolen by a thief. They are lost when the player goes down without insurance. To keep them, also register a [register_keepsake](#keep-items-when-the-player-goes-down) function.
+- Show up in [carried](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#carried-and-use_item) in button functions, with the grid named in `grid`, and `use_item` can use them up.
+- Include what is inside a box in the grid. A locked box is left out.
+
+**After the armor is taken off**: if it goes into the backpack or a pocket, its contents still count, the same as a box in the backpack. If it goes back to the store or is gone, they do not. If a grid is returned twice, its items count once.
+
+**The Long Night never puts items in it**: things picked up automatically go to the backpack, pockets or ground. The player drags items into your grid.
+
+**What the function should not do**: only look for grids. Do not move, destroy or change items. It is called often, so keep it fast.
+
+**If it fails**: when the function throws an exception, it counts as having no grids, and one line goes to the log.
+
+### Keep a whole grid when the player goes down
+
+Use the same function that finds the grid:
+
+```csharp
+private static void KeepArmorPouch()
+{
+    var keep = ModHelper.Lookup<Action<string, string, Func<GameItem, bool>>>("nightrun", "register_keepsake");
+    if (keep == null) return;
+    keep("yourmod", "armor_pouch", item => item.parentInventory != null && Array.IndexOf(PouchGrids(), item.parentInventory) >= 0);
+}
+```
+
+### Let a grid take only some items
+
+Set the game's own `mayInventoryAddItemFunc` on the grid. The game asks it before placing anything. If the answer is no, it tries the next place:
+
+```csharp
+private static void FilterPouch(GameInventory pouch)
+{
+    // Only answer yes or no. Show no message here
+    pouch.mayInventoryAddItemFunc = (item, grid) => GeneralHelper.IsItemOwned(item) && item.IsGameItemType("AMMO");
+}
+```
+
+**Do not show a message in this function**. As soon as the player picks an item up, the game asks every open grid, so it can highlight where the item fits. A "does not fit" message here appears for every item picked up, even when the item ends up in the backpack. Only answer yes or no.
+
+### When to look for the grid again
+
+- After a load: the game's own `ModHook.OnGameLoadedLate`.
+- On arrival at the Night Run: the [nightrun:arrived](#nightrun-arrived) message. The ground, pockets and backpack are ready by then, and a backpack brought from the store is already in its slot.
+- When armor is put on or taken off: the [nightrun:gear_changed](#nightrun-gear_changed) message.
+- To see what is worn now: [gear_item](#gear_item).
+- On the way home: the [nightrun:left](#nightrun-left) message. Everything in the armor, pockets and backpack is back in the store by then. Items left on the ground are not cleared yet.
+
+The game builds the ground, pockets and backpack slot before a save is loaded, and uses the same ones for the whole game. They are not rebuilt each night. To add something to the outing window, add it once after a load.
+
+### Identify a grid
+
+The game itself answers these. You do not need The Long Night for them:
+
+| To find out | Write |
+|---|---|
+| Whether it is the ground of an outing | `grid == EmporiumEntry.Instance.afterhourInventory`. Other night locations use the same grid; check `in_run` too if you only want the Night Run |
+| Which item it is attached to | `grid.GetParentItem()`, `null` if it is not attached to an item |
+| Whether the player may put items in | `GeneralHelper.MayPlayerInsertInto(grid)` |
+| Whether it can be sorted | `InventorySortHelper.MaySort(grid)`, takes a `GameGridInventory` only |
+
+### Pockets added to the outing window
+
+A single-slot pocket (`GameSlotInventory`) added directly to `EmporiumEntry.Instance.afterhourWindow` counts as a normal pocket. You do not need to register it. The Long Night also sends its contents back to the store. A grid with more cells (`GameGridInventory`) only counts when it is attached to an item.
+
 ## Messages
 
-The Long Night sends a message when a Night Run starts, when it ends, when an item is destroyed and when a boss prize is opened. Subscribe with the game's `ModHelper.OnMessage` in your mod's `Init`, once. Without The Long Night nothing arrives and nothing breaks.
+The Long Night sends a message when a Night Run starts, when it ends, when the player changes gear, when an item is destroyed and when a boss prize is opened. Subscribe with the game's `ModHelper.OnMessage` in your mod's `Init`, once. Without The Long Night nothing arrives and nothing breaks.
 
 ```csharp
 ModHelper.OnMessage(string listenerModId, string channel, Action<string, object> handler)
@@ -8487,7 +8870,7 @@ ModHelper.OnMessage(string listenerModId, string channel, Action<string, object>
 | Parameter | What to pass |
 |---|---|
 | `listenerModId` | Your own mod ID, not someone else's |
-| `channel` | `"nightrun:arrived"`, `"nightrun:left"`, `"nightrun:item_destroyed"` or `"nightrun:boss_prize"` |
+| `channel` | `"nightrun:arrived"`, `"nightrun:left"`, `"nightrun:gear_changed"`, `"nightrun:item_destroyed"` or `"nightrun:boss_prize"` |
 | `handler` | The function to call. Its 1st argument is the mod that sent the message, always `nightrun`. The 2nd is the content, a `Dictionary<string, object>` |
 If the player reloads and plays the trip again, the same event is sent again. Keep anything you record (tokens granted, unlocks) in the save, so it rolls back with it.
 
@@ -8528,6 +8911,27 @@ private static void ListenLeft()
         if (p.ContainsKey("stale")) return;              // A save was loaded or the player quit to the menu; this trip does not count
         if (!(bool)p["departed"]) return;                // Came back from the objective board without setting out
         Debug.Log("[yourmod] back from " + p["location"]);
+    });
+}
+```
+
+### nightrun:gear_changed
+
+An item was put in or taken out of a gear slot. When the player swaps items, one message says the slot is empty and the next one names the new item. Nothing is sent when the gear window closes and the items go back to the store. Do not move items in gear slots from this function. Available from interface version 19.
+
+| Key | Type | What it is |
+|---|---|---|
+| `slot` | `string` | Which slot: `nightrun_left`, `nightrun_right`, `nightrun_armor`, `nightrun_armor2`, `nightrun_utility` or `nightrun_utility2` |
+| `item` | `GameItem` | The item there now, or `null` if the slot is empty |
+
+```csharp
+private static void ListenGear()
+{
+    ModHelper.OnMessage("yourmod", "nightrun:gear_changed", (sender, payload) =>
+    {
+        var p = (Row)payload;
+        var item = (GameItem)p["item"];                  // null when the slot is empty
+        if (item != null) Debug.Log("[yourmod] " + p["slot"] + " now holds " + item.identifier);
     });
 }
 ```
@@ -8594,6 +8998,7 @@ The Long Night writes the reason to `%USERPROFILE%\AppData\LocalLow\Questing Goo
 | `!! [接口] gun_stats 出错（只记这一次）：…` (gun_stats failed, logged only once) | Reading the item caused an error, and the query treated it as not a gun. Each function logs only its first error | Read the error that follows. Most often the gun lacks a vanilla tag |
 | `[登记枪] read_config 没有这个配置：XX` (no such setting) | The name is misspelled, or this version no longer has the setting | Check upper and lower case, and fall back to your own default |
 | `[登记] yourmod 的 pouch：倒下不丢的函数出错，这件当作不留：…` (the function failed, this item is not kept) | Your `register_keepsake` function threw an exception | Read the error that follows. Most often `parentInventory` was `null` and the code did not check for it |
+| `[登记] yourmod:pouch：交格子的函数出错，当作没有：…` (the function failed, no grids are counted) | Your `register_carried_grid` function threw an exception | Read the error that follows. Most often a slot had no armor in it and the code did not check for that |
 
 If your own function fails when a message arrives, the reason is in `Player.log`, two folders up. Search for `message handler on 'nightrun:`.
 
@@ -8618,6 +9023,7 @@ The Long Night's log is here. Open it in Notepad:
 ```
 
 - It is rewritten every time the game starts and only covers the latest session.
+- To read it while the game is running, switch away from the game window first. The newest lines are written at that moment.
 - The log is in Chinese, even when the game is in English. The tables in this guide give the English meaning of each line.
 - `Player.log`, two folders up, is the game's own log. Look there if your mod did not load or an item failed to create.
 
@@ -8631,6 +9037,7 @@ Search for your mod ID first, for example `yourmod`. Then look at the word in sq
 | `[登记模式]` | Fire modes | [Fire Modes](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Fire_Modes.md#troubleshooting) |
 | `[登记]` | Modifiers, states and moments, and functions that failed while running, commanders included | [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#troubleshooting) |
 | `[登记]` with `倒下不丢的函数` | A `register_keepsake` function threw an exception | [Queries and Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md#troubleshooting) |
+| `[登记]` with `交格子的函数` | A `register_carried_grid` function threw an exception | [Queries and Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md#troubleshooting) |
 | `[登记] 射击模式` | A fire function threw an exception | [Fire Modes](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Fire_Modes.md#troubleshooting) |
 | `[地点登记]` | Registering a site | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#troubleshooting) |
 | `[敌人登记]`, `[意图卡登记]` | Registering enemies and intent cards | [Enemies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#how-to-register-an-enemy) |
@@ -8727,6 +9134,8 @@ Numbers change with balance. The in-game tooltip is always current. To read the 
 | 15 | Next release | Hold-W explanations: `register_ponder`, `ponder_fields`, `ponder` in `ctx`. See [Ponder](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Ponder.md) |
 | 16 | Next release | Trial. Animated figures and your own motions: `register_body`, `register_motion`, `register_skeleton` with `body_fields`, `motion_fields`, `skeleton_fields`; `body` for enemies, allies and people at stations; `motion` in the `play` action; body size of enemies and allies, `body_width` and `body_height`. See [Figures and Motions](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Figures_and_Motions.md) |
 | 17 | Next release | Views: `camera` for fire modes and buttons, `keeps_target` for buttons; `register_solid`, `solid_fields`: give your boxes and barrels thickness when the view is low, see [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#boxes-and-barrels-in-the-low-view); trial: `desc` of `register_ground`, an extra line when the mouse is over the thing |
+| 18 | Next release | Tonight's events `register_tonight` and challenges `register_challenge`, see [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#events-for-tonight); elite affixes `register_elite_affix` and `affix` of an enemy, see [Enemies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#elite-affixes); utility slot items `register_slot_item`, `only` of `break_attack`, `bleeding` of a person and the `cleared` moment, see [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#items-for-the-utility-slots) |
+| 19 | Next release | Grids on armor that count as carried: `register_carried_grid`, and `grid` in `carried`; `gear_item` returns the item in a gear slot; the `nightrun:gear_changed` message. See [Queries and Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md#count-a-grid-on-armor-as-carried) |
 
 Tags do not depend on the interface version:
 
@@ -8889,6 +9298,7 @@ namespace YourMod
         {
             if (dir == null) return;
             dir.Add("yourmod.sealed_parcel", Parcel);
+            dir.Add("yourmod.rangefinder", Rangefinder);
             SampleGun.Register(dir);
             dir.Add("yourmod.drill", GuideUpgrade.Drill);
             dir.Add("yourmod.spare_cap", GuideUpgrade.Cap);
@@ -8910,6 +9320,7 @@ namespace YourMod
             GuideSupport.RegisterExtras(nightrun);
             GuideRats.Register(nightrun);   // 接口版本 10，旧版它自己不登记 | Interface version 10; does nothing on older versions
             GuideUpgrade.Register(nightrun);   // 接口版本 12，旧版它自己不登记 | Interface version 12; does nothing on older versions
+            GuideNight.Register(nightrun);   // 接口版本 18，旧版它自己不登记 | Interface version 18; does nothing on older versions
             GuidePonder.Register(nightrun);   // 接口版本 15，旧版它自己不登记 | Interface version 15; does nothing on older versions
         }
 
@@ -8920,6 +9331,16 @@ namespace YourMod
             item.SetSpriteAndShape("Items/items_misc", "manual1");
             item.name = ModHelper.GetLocalized("yourmod", "parcel_name");
             item.SetValue(45);
+            return item;
+        }
+
+        /// <summary>放进辅助格的测距仪，效果在 GuideNight.cs | The rangefinder for the utility slot; its effect is in GuideNight.cs</summary>
+        private static GameItem Rangefinder()
+        {
+            GameItem item = ItemDirectory.CreateEmptyItem("yourmod.rangefinder");
+            item.SetSpriteAndShapeFromMod("yourmod", "spare_cap");   // 借用备用电容的图 | Borrows the spare capacitor's picture
+            item.name = ModHelper.GetLocalized("yourmod", "rangefinder_name");
+            item.SetValue(90);
             return item;
         }
     }
@@ -9447,6 +9868,15 @@ ponder_support_2,"这一格和挨着它的人都会挨炸。"
 # 人和动作 | figures and motions
 wave,"挥手"
 wave_desc,"朝对面挥挥手，不花行动点"
+# 今晚情况、挑战、词条、辅助格物品 | tonight's event, challenge, affix, slot item
+leak,"管道漏气"
+leak_desc,"蒸汽弥漫，双方开枪的命中 -{0}%。今晚这里比平时多 1 个人。"
+tired,"腿脚发沉"
+tired_desc,"你每次移动少走 {0} 格，敌人的生命 +{1}%。"
+thick_skin,"皮糙肉厚"
+thick_skin_desc,"每次受到的伤害 -{0}，生命较低时每回合多行动一次。"
+rangefinder_name,"测距仪"
+rangefinder_slot,"枪的最合适距离 +{0}，你开枪的命中 +{1}%。"
 ```
 
 ## Localization/en.csv
@@ -9601,4 +10031,13 @@ ponder_support_2,"Everyone on that tile and next to it gets hit."
 # 人和动作 | figures and motions
 wave,"Wave"
 wave_desc,"Wave at them. Costs no AP"
+# 今晚情况、挑战、词条、辅助格物品 | tonight's event, challenge, affix, slot item
+leak,"Leaking Pipes"
+leak_desc,"Steam everywhere: everyone's guns have {0}% less hit chance. One more person is here tonight."
+tired,"Heavy Legs"
+tired_desc,"Each of your moves covers {0} fewer tile. Enemies have {1}% more health."
+thick_skin,"Thick Skin"
+thick_skin_desc,"Takes {0} less damage from each hit, and acts once more per turn at low health."
+rangefinder_name,"Rangefinder"
+rangefinder_slot,"Best distance of guns +{0}. Your hit chance with guns +{1}%."
 ```

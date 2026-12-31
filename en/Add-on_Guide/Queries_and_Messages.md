@@ -15,12 +15,13 @@ Ask The Long Night something from code, or get told when a Night Run starts or e
 | A gun's Night Run damage, hit chance, magazine and so on | [gun_stats](#gun_stats) |
 | What The Long Night adds to an item's tooltip | [item_tooltip](#item_tooltip) |
 | How many people a weapon has taken down | [weapon_kills](#weapon_kills) |
+| Which gear is worn or held now | [gear_item](#gear_item) |
 | The value of one of The Long Night's settings | [read_config](#read_config) |
 | Which fields a registration takes | [Functions that list fields](#functions-that-list-fields) |
 | When a Night Run starts and ends | [Messages](#messages) |
-| What the player destroyed, and which boss prize they opened | [Messages](#messages) |
+| When the player changes gear, what they destroyed, and which boss prize they opened | [Messages](#messages) |
 
-Two functions work the other way round: when your mod changes a gun, call [gun_changed](#gun_changed) to tell The Long Night. To keep some items when the player goes down, use [register_keepsake](#keep-items-when-the-player-goes-down). To read and write the traits of a rat, use `traits_of` and `set_traits`, see [Give rats new traits](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#give-rats-new-traits).
+Three functions work the other way round: when your mod changes a gun, call [gun_changed](#gun_changed) to tell The Long Night. To keep some items when the player goes down, use [register_keepsake](#keep-items-when-the-player-goes-down). To count a grid on armor as carried, use [register_carried_grid](#count-a-grid-on-armor-as-carried). To read and write the traits of a rat, use `traits_of` and `set_traits`, see [Give rats new traits](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#give-rats-new-traits).
 
 ## Ask once
 
@@ -294,6 +295,30 @@ private static int Kills(GameItem weapon)
 }
 ```
 
+### gear_item
+
+The item in a gear slot now, such as the armor being worn.
+
+```csharp
+Func<string, GameItem>
+```
+
+| Parameter | What to pass |
+|---|---|
+| 1st | Which slot: `nightrun_left`, `nightrun_right`, `nightrun_armor`, `nightrun_armor2`, `nightrun_utility` or `nightrun_utility2` |
+
+- **Returns**: the item. `null` when the slot is empty, when the player is not on a Night Run, or when the name is wrong.
+- Available from interface version 19.
+
+```csharp
+private static GameItem WornArmor()
+{
+    var worn = ModHelper.Lookup<Func<string, GameItem>>("nightrun", "gear_item");
+    if (worn == null) return null;
+    return worn("nightrun_armor") ?? worn("nightrun_armor2");
+}
+```
+
 ### gun_changed
 
 Tells The Long Night that a gun has changed, so that it works out the numbers again.
@@ -364,6 +389,10 @@ The Long Night can list the fields a registration takes. Print them during devel
 | `ally_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_ally` takes |
 | `action_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_action` takes |
 | `challenge_button_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_challenge_button` takes |
+| `tonight_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_tonight` takes |
+| `challenge_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_challenge` takes |
+| `elite_affix_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_elite_affix` takes |
+| `slot_item_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_slot_item` takes |
 | `trait_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_trait` takes |
 | `ground_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_ground` takes |
 | `turret_part_fields` | `Func<Dictionary<string, string>>` | Nothing | The fields `register_turret_part` takes |
@@ -402,6 +431,10 @@ Get these with `Lookup` too. The page on the right explains how to use them.
 | `register_site` | `Action<string, Row>` | Adds a site | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md) |
 | `register_site_moment` | `Action<string, string, string, string, Row, Action<Row>>` | Does something when the player sets out for your site, enters a room, or finishes | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md) |
 | `register_challenge_button` | `Action<string, string, Row, Action<Row>>` | Adds your own button to the challenge window | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#buttons-in-the-challenge-window) |
+| `register_tonight` | `Action<string, string, Row>` | Adds one of tonight's events | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#events-for-tonight) |
+| `register_challenge` | `Action<string, string, Row>` | Adds a challenge | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#challenges) |
+| `register_elite_affix` | `Action<string, string, Row>` | Adds an elite affix | [Enemies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#elite-affixes) |
+| `register_slot_item` | `Action<string, string, Row>` | Lets an item go in the utility slots | [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#items-for-the-utility-slots) |
 | `register_locked_box` | `Action<string, string, Row>` | Trial. Adds a kind of locked box | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#place-a-locked-box) |
 | `register_event` | `Action<string, Row>` | Adds a "?" event | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#reference-register_event) |
 | `register_person` | `Action<string, Row>` | Trial. Adds a person who stands in a room | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#reference-register_person) |
@@ -414,6 +447,7 @@ Get these with `Lookup` too. The page on the right explains how to use them.
 | `register_ground` | `Action<string, string, Row>` | Adds something that lies on a tile | [Allies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#things-on-tiles) |
 | `register_trait` | `Action<string, string, Row>` | Adds a rat trait | [Allies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#give-rats-new-traits) |
 | `register_keepsake` | `Action<string, string, Func<GameItem, bool>>` | Decides which items are kept when the player goes down | [Keep items when the player goes down](#keep-items-when-the-player-goes-down) |
+| `register_carried_grid` | `Action<string, string, Func<GameInventory[]>>` | Counts a grid on armor as carried | [Count a grid on armor as carried](#count-a-grid-on-armor-as-carried) |
 
 ## Keep items when the player goes down
 
@@ -470,7 +504,7 @@ Action<string, string, Func<GameItem, bool>>
 **What happens to kept items**
 
 - They go back to the store, and a notice says where. If the store is full they go to the Temporary Storage Bay. If that is full too, they are lost. With insurance, the player's own items that are still being carried are safe anyway: they come home as usual, with no notice.
-- If you keep a container, everything inside it is kept. You do not have to answer yes for each item.
+- If you keep a container, everything inside it is kept. You do not have to answer yes for each item. To keep a grid, check whether the item's `parentInventory` is that grid, as in [Keep a whole grid when the player goes down](#keep-a-whole-grid-when-the-player-goes-down).
 - Stolen goods that are kept still cost reputation. When the player goes down or gives up, only the ones that were kept count.
 - The number of lost items in the summary leaves out the ones that were kept.
 
@@ -480,9 +514,129 @@ Action<string, string, Func<GameItem, bool>>
 
 **If it fails**: when the function throws an exception, that item is not kept and the other items are still asked about. One line goes to the log; the same error is only logged once. Once the player turns your mod off, it is no longer called.
 
+## Count a grid on armor as carried
+
+Your mod adds a grid to armor, for example a magazine pouch on a vest. Once you register it, the ammo and medicine inside count the same as in the backpack. Without this, The Long Night treats them as parts fitted to the armor, and reloading cannot find them. Available from interface version 19.
+
+**When to use it**: the grid is on an item in a gear slot, such as armor. A grid on the backpack itself already counts and does not need this.
+
+Register once, in `ModHook.OnModItemDirectoryInit`. The function returns the grids that exist now. The Long Night calls it whenever it counts items, so you do not need to register again after a load or a change of armor:
+
+```csharp
+// Your grid on the armor worn now. Look it up every time, do not store it
+private static GameInventory[] PouchGrids()
+{
+    var worn = ModHelper.Lookup<Func<string, GameItem>>("nightrun", "gear_item");
+    var grids = new List<GameInventory>();
+    if (worn == null) return grids.ToArray();            // No Long Night, or below version 19
+    foreach (string slot in new[] { "nightrun_armor", "nightrun_armor2" })
+    {
+        GameItem armor = worn(slot);
+        if (armor == null) continue;                     // Nothing worn in this slot
+        GameInventory pouch = FindPouch(armor);
+        if (pouch != null) grids.Add(pouch);
+    }
+    return grids.ToArray();
+}
+
+// Replace with your own way to tell your grid. This one looks for a 4 by 1 grid on the armor
+private static GameInventory FindPouch(GameItem armor)
+{
+    foreach (GameGridInventory grid in GraphUtils.FindAllChildrenType<GameGridInventory>(armor))
+        if (grid.GetParentItem() == armor && grid.inventoryShape.width == 4 && grid.inventoryShape.height == 1) return grid;
+    return null;
+}
+
+private static void CarryPouch()
+{
+    var carry = ModHelper.Lookup<Action<string, string, Func<GameInventory[]>>>("nightrun", "register_carried_grid");
+    if (carry == null) return;
+    carry("yourmod", "pouch", PouchGrids);
+}
+```
+
+### register_carried_grid
+
+```csharp
+Action<string, string, Func<GameInventory[]>>
+```
+
+| Parameter | What to pass |
+|---|---|
+| 1st | Your mod ID |
+| 2nd | A name you choose, without colons or vertical bars. Registering the same name again replaces the earlier one |
+| 3rd | The function. It returns the grids that exist now, or an empty array or `null` if there are none |
+
+**Once registered, items in the grid**
+
+- Count as spare ammo and are used when reloading. Medicine, food and drink can be used by double-clicking. Spare cells, key cards, 25 mm grenades, fabric, gun parts and tools all count as carried.
+- Count toward the insurance premium and can be stolen by a thief. They are lost when the player goes down without insurance. To keep them, also register a [register_keepsake](#keep-items-when-the-player-goes-down) function.
+- Show up in [carried](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#carried-and-use_item) in button functions, with the grid named in `grid`, and `use_item` can use them up.
+- Include what is inside a box in the grid. A locked box is left out.
+
+**After the armor is taken off**: if it goes into the backpack or a pocket, its contents still count, the same as a box in the backpack. If it goes back to the store or is gone, they do not. If a grid is returned twice, its items count once.
+
+**The Long Night never puts items in it**: things picked up automatically go to the backpack, pockets or ground. The player drags items into your grid.
+
+**What the function should not do**: only look for grids. Do not move, destroy or change items. It is called often, so keep it fast.
+
+**If it fails**: when the function throws an exception, it counts as having no grids, and one line goes to the log.
+
+### Keep a whole grid when the player goes down
+
+Use the same function that finds the grid:
+
+```csharp
+private static void KeepArmorPouch()
+{
+    var keep = ModHelper.Lookup<Action<string, string, Func<GameItem, bool>>>("nightrun", "register_keepsake");
+    if (keep == null) return;
+    keep("yourmod", "armor_pouch", item => item.parentInventory != null && Array.IndexOf(PouchGrids(), item.parentInventory) >= 0);
+}
+```
+
+### Let a grid take only some items
+
+Set the game's own `mayInventoryAddItemFunc` on the grid. The game asks it before placing anything. If the answer is no, it tries the next place:
+
+```csharp
+private static void FilterPouch(GameInventory pouch)
+{
+    // Only answer yes or no. Show no message here
+    pouch.mayInventoryAddItemFunc = (item, grid) => GeneralHelper.IsItemOwned(item) && item.IsGameItemType("AMMO");
+}
+```
+
+**Do not show a message in this function**. As soon as the player picks an item up, the game asks every open grid, so it can highlight where the item fits. A "does not fit" message here appears for every item picked up, even when the item ends up in the backpack. Only answer yes or no.
+
+### When to look for the grid again
+
+- After a load: the game's own `ModHook.OnGameLoadedLate`.
+- On arrival at the Night Run: the [nightrun:arrived](#nightrun-arrived) message. The ground, pockets and backpack are ready by then, and a backpack brought from the store is already in its slot.
+- When armor is put on or taken off: the [nightrun:gear_changed](#nightrun-gear_changed) message.
+- To see what is worn now: [gear_item](#gear_item).
+- On the way home: the [nightrun:left](#nightrun-left) message. Everything in the armor, pockets and backpack is back in the store by then. Items left on the ground are not cleared yet.
+
+The game builds the ground, pockets and backpack slot before a save is loaded, and uses the same ones for the whole game. They are not rebuilt each night. To add something to the outing window, add it once after a load.
+
+### Identify a grid
+
+The game itself answers these. You do not need The Long Night for them:
+
+| To find out | Write |
+|---|---|
+| Whether it is the ground of an outing | `grid == EmporiumEntry.Instance.afterhourInventory`. Other night locations use the same grid; check `in_run` too if you only want the Night Run |
+| Which item it is attached to | `grid.GetParentItem()`, `null` if it is not attached to an item |
+| Whether the player may put items in | `GeneralHelper.MayPlayerInsertInto(grid)` |
+| Whether it can be sorted | `InventorySortHelper.MaySort(grid)`, takes a `GameGridInventory` only |
+
+### Pockets added to the outing window
+
+A single-slot pocket (`GameSlotInventory`) added directly to `EmporiumEntry.Instance.afterhourWindow` counts as a normal pocket. You do not need to register it. The Long Night also sends its contents back to the store. A grid with more cells (`GameGridInventory`) only counts when it is attached to an item.
+
 ## Messages
 
-The Long Night sends a message when a Night Run starts, when it ends, when an item is destroyed and when a boss prize is opened. Subscribe with the game's `ModHelper.OnMessage` in your mod's `Init`, once. Without The Long Night nothing arrives and nothing breaks.
+The Long Night sends a message when a Night Run starts, when it ends, when the player changes gear, when an item is destroyed and when a boss prize is opened. Subscribe with the game's `ModHelper.OnMessage` in your mod's `Init`, once. Without The Long Night nothing arrives and nothing breaks.
 
 ```csharp
 ModHelper.OnMessage(string listenerModId, string channel, Action<string, object> handler)
@@ -491,7 +645,7 @@ ModHelper.OnMessage(string listenerModId, string channel, Action<string, object>
 | Parameter | What to pass |
 |---|---|
 | `listenerModId` | Your own mod ID, not someone else's |
-| `channel` | `"nightrun:arrived"`, `"nightrun:left"`, `"nightrun:item_destroyed"` or `"nightrun:boss_prize"` |
+| `channel` | `"nightrun:arrived"`, `"nightrun:left"`, `"nightrun:gear_changed"`, `"nightrun:item_destroyed"` or `"nightrun:boss_prize"` |
 | `handler` | The function to call. Its 1st argument is the mod that sent the message, always `nightrun`. The 2nd is the content, a `Dictionary<string, object>` |
 If the player reloads and plays the trip again, the same event is sent again. Keep anything you record (tokens granted, unlocks) in the save, so it rolls back with it.
 
@@ -532,6 +686,27 @@ private static void ListenLeft()
         if (p.ContainsKey("stale")) return;              // A save was loaded or the player quit to the menu; this trip does not count
         if (!(bool)p["departed"]) return;                // Came back from the objective board without setting out
         Debug.Log("[yourmod] back from " + p["location"]);
+    });
+}
+```
+
+### nightrun:gear_changed
+
+An item was put in or taken out of a gear slot. When the player swaps items, one message says the slot is empty and the next one names the new item. Nothing is sent when the gear window closes and the items go back to the store. Do not move items in gear slots from this function. Available from interface version 19.
+
+| Key | Type | What it is |
+|---|---|---|
+| `slot` | `string` | Which slot: `nightrun_left`, `nightrun_right`, `nightrun_armor`, `nightrun_armor2`, `nightrun_utility` or `nightrun_utility2` |
+| `item` | `GameItem` | The item there now, or `null` if the slot is empty |
+
+```csharp
+private static void ListenGear()
+{
+    ModHelper.OnMessage("yourmod", "nightrun:gear_changed", (sender, payload) =>
+    {
+        var p = (Row)payload;
+        var item = (GameItem)p["item"];                  // null when the slot is empty
+        if (item != null) Debug.Log("[yourmod] " + p["slot"] + " now holds " + item.identifier);
     });
 }
 ```
@@ -598,6 +773,7 @@ The Long Night writes the reason to `%USERPROFILE%\AppData\LocalLow\Questing Goo
 | `!! [接口] gun_stats 出错（只记这一次）：…` (gun_stats failed, logged only once) | Reading the item caused an error, and the query treated it as not a gun. Each function logs only its first error | Read the error that follows. Most often the gun lacks a vanilla tag |
 | `[登记枪] read_config 没有这个配置：XX` (no such setting) | The name is misspelled, or this version no longer has the setting | Check upper and lower case, and fall back to your own default |
 | `[登记] yourmod 的 pouch：倒下不丢的函数出错，这件当作不留：…` (the function failed, this item is not kept) | Your `register_keepsake` function threw an exception | Read the error that follows. Most often `parentInventory` was `null` and the code did not check for it |
+| `[登记] yourmod:pouch：交格子的函数出错，当作没有：…` (the function failed, no grids are counted) | Your `register_carried_grid` function threw an exception | Read the error that follows. Most often a slot had no armor in it and the code did not check for that |
 
 If your own function fails when a message arrives, the reason is in `Player.log`, two folders up. Search for `message handler on 'nightrun:`.
 

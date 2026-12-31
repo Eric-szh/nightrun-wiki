@@ -51,7 +51,7 @@ ponder_tap_2,"The first shot took {s1.dealt} HP."
 
 ## Show your button
 
-Write `button:name` in `do` and the button you registered with `register_action` is pressed, along the same path as in a real fight. Write `button:name` in `on` and holding W on that button in the battle screen opens this explanation. Items in the small menus that open when you click a person or a thing are not recognized. For a complete example see `Support` in the sample mod's [GuidePonder.cs](https://raw.githubusercontent.com/Eric-szh/nightrun/main/sample_mod/GuidePonder.cs).
+Write `button:name` in `do` and the button you registered with `register_action` is pressed, along the same path as in a real fight. A button belonging to an ally kind is pressed by the first such ally on the field (carry the item with `packs` and press the deploy button first). Write `button:name` in `on` and holding W on that button in the battle screen opens this explanation. Items in the small menus that open when you click a person or a thing are not recognized. For a complete example see `Support` in the sample mod's [GuidePonder.cs](https://raw.githubusercontent.com/Eric-szh/nightrun/main/sample_mod/GuidePonder.cs).
 
 In an explanation your button's functions cannot see what the player really carries or how much money they have. If your button checks for an item or money, write `carried` and `cash` in `you`:
 
@@ -70,7 +70,7 @@ In an explanation your button's functions cannot see what the player really carr
 | `title` | Title, a localization key | Rejected |
 | `steps` | Step by step, a list of dictionaries | Rejected |
 | `on` | What opens it when pointed at, a list, see the next table | Only in the handbook |
-| `group` | Handbook section: `armor`, `shooting`, `guns`, `melee`, `foes`, `stealth`, `controls`, or your own localization key | Your mod's own section |
+| `group` | Category in the Ponder directory and handbook, one or a list (the directory lists it under each, the handbook under the first): `controls`, `resource`, `shooting`, `guns`, `care`, `armor`, `melee`, `gear`, `foes`, `stealth`, `identity`, `food`, `drugs`, `leave`, or your own localization key | Your mod's own section |
 | `order` | Lower comes first when one thing has several | Registration order |
 | `icon` | Picture at the top left: an item ID, or the name of one of the game's icons (`nr_icon_...`) | The first item in `on`, else the Night Handbook |
 | `map` | A small room, strings drawn like site rooms, no people, exactly one `P`, at most 7 wide and 3 high | An empty floor |
@@ -101,6 +101,10 @@ What you can write in `on`:
 | `parts`, `firepower` | Attachments on the gun, work the gun out with this Firepower |
 | `melee`, `other`, `armor` | Melee weapon, other hand, armor |
 | `items` | How many of `food`, `water`, `bandage`, `wire`, `crowbar` |
+| `slot` | One item in the utility slot (something with an effect there, such as `flashlight` or `match_barrel`), only read from the opening `you` | Nothing |
+| `care` | Gun maintenance in percent (read for `you` and for people in `foes`) | 100 |
+| `packs` | `you` only: deployable items in the utility slots, a list of `{ item, states, hp, energy }` | Nothing |
+| `hp`, `fed`, `water`, `pain`, `scarf` | `you` only: starting HP, Satiety, Hydration, Pain, headscarf durability. Writing `fed`, `water` or `pain` draws the side bars | Nothing |
 | `carried`, `cash` | What your buttons see as carried and as money |
 
 Each person in `foes` takes `at` (required), `hp`, `gun`, `look` (enemy name), `armor`, `mood`, `face`, `turn`, `card`. `mood`: `hostile` acts, `unaware` has not spotted you, `challenge` is challenging you, `trade` waits to deal. A still target if left out.
@@ -112,11 +116,11 @@ A step is a small dictionary with exactly one of these:
 | Write | What it does |
 |---|---|
 | `say` | Shows a line. `at` points its line at someone or a tile, `sec` sets how long it stays |
-| `do` | Really does it: `shoot`, `reload`, `ammo`, `mode`, `aim`, `move`, `charge`, `light`, `heavy`, `end_turn`, `volley`, `band`, `bolt`, `undo`, `search`, `open`, `wire`, `crowbar`, `bandage`, `rescue`, `give`, or `button:name` |
+| `do` | Really does it: `shoot`, `reload`, `ammo`, `mode`, `aim`, `move`, `charge`, `light`, `heavy`, `end_turn`, `volley`, `band`, `bolt`, `undo`, `search`, `open`, `wire`, `crowbar`, `bandage`, `rescue`, `give`, `watch`, `retaliate`, `dazzle`, `breathe`, `twin`, `cqb`, `pry`, `clear`, `flash`, `smoke`, `head`, `arm`, `leg`, `junk`, `casing`, `laser`, `eat`, `drink`, `ingest` (these three need `item`, see `steps.item` in the field reference), or `button:name` |
 | `click` | Like `do`, only `reload`, `ammo`, `mode`, `aim`, `charge`, `end_turn`, `undo`; a mouse pointer presses the button first |
 | `show`, `hide` | Who comes on, who leaves. Anyone with a `show` step starts off stage |
 | `foe` | An enemy shoots at the hero, write `shoot`, and who in `by` |
-| `hold`, `put` | The hero changes gear; puts a box or a wall on a tile |
+| `hold`, `put` | The hero changes gear; puts a box, a wall or an alarm (`alarm`) on a tile |
 | `focus`, `glow`, `point` | Zooms in on a place, flashes a frame, the mouse pointer clicks |
 | `hover`, `select`, `menu`, `pack`, `intents` | Point at, select, open the small menu, open the backpack, turn Intents on |
 | `tag`, `tiles` | Shows a hit tag, lights up tiles |
@@ -131,7 +135,7 @@ Fields that go with a step:
 | `want` | Which shots hit, `"100100"` |
 | `as` | Names the step so lines can use its numbers |
 | `rounds`, `mode` | What to switch to when `do` is `ammo` or `mode` |
-| `need` | The step must also produce `bleed`, `stray:name` or `end:x,y` |
+| `need` | The step must also produce `bleed`, `jam`, `stray:name` or `end:x,y` |
 | `slow` | 1 to 9: the first shot of a `do` hangs in front of the target until this many following lines are said |
 | `off` | `true`: the step is not shown, only counted |
 | `by`, `right` | Who shoots in `foe`; `point` uses the right button |

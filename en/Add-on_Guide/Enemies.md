@@ -385,6 +385,7 @@ If `source` or `like` is wrong, the whole enemy is rejected. If any other field 
 | `feels_pain` | false: he feels no pain |
 | `dash` | false: a rat copy does not dash away after biting |
 | `firm` | true: never surrenders, never flees from wounds or being alone |
+| `affix` | Elite affix; with it he is an elite from the start: shield, pierce_cover, retaliate, swift, frenzy, overwatch, cover, last_stand, wrecker, or one registered with register_elite_affix (short name for your own, "mod_id:name" for another mod's); not for rat copies |
 | `mute` | true: never calls out to others |
 | `pack` | Trial. Name of the pack he belongs to, any text: when one turns hostile, the whole pack does |
 | `guard` | Trial. Watches over a circle this many cells in radius, 0 to 20, outlined on the floor: leaves you alone until you or an ally steps inside or attacks anyone in the room; the room is not cleared until they are dealt with |
@@ -566,6 +567,67 @@ Once registered, a card is written in `deck` like the existing ones. `gun_deck` 
 - **How long it stays**: the end of the round it appeared in counts as the first. With 3, it lasts through three round ends.
 - **It stays whether or not anyone was hit.** Only `chase` needs a hit, and leaves it under whoever was hit.
 - When the player clicks a distant cell, the automatic path goes around it if there are enough moves, and straight through if not. It is gone once you leave the room.
+
+## Elite affixes
+
+Interface version 18 and up. The affix named on the mark over an elite's head, such as Shield or Swift. You can add your own, or give one to your own enemy from the start.
+
+```csharp
+private static void ThickSkin(Func<string, object> lookup)
+{
+    var state = (Action<string, string, Row>)lookup("register_state");
+    var line = (Action<string, string, string, Row, object>)lookup("register_stat_line");
+    var affix = (Action<string, string, Row>)lookup("register_elite_affix");
+    state("yourmod", "thick_skin", new Row { { "ends", "room" } });
+    line("yourmod", "thick_skin", "taken", new Row { { "side", "foe" }, { "state", "thick_skin" } }, -4);   // Loses 4 less per hit
+    affix("yourmod", "thick_skin", new Row
+    {
+        { "name", "thick_skin" },
+        { "desc", "thick_skin_desc" },
+        { "desc_nums", 4 },
+        { "gives", "last_stand" },      // Plus a built-in effect
+        { "grudge", true },             // The Old Grudge enemy can draw it too
+        { "state", "thick_skin" },      // Put on him
+    });
+}
+```
+
+**Making it appear**:
+
+- Write `affix` on your own enemy and he is an elite from the start: the short name for your own, one of the nine words under `gives` for The Long Night's, `"mod_id:name"` for another mod's. His health is what you wrote, or that of whoever he copies.
+- With `grudge`, the enemy from the Old Grudge starting trait can draw it as well, along with The Long Night's four.
+- `gun`, `melee` and `needs_ally` are for random elites in ordinary rooms, which The Long Night has not released yet.
+
+```csharp
+private static Row Brute()
+{
+    return new Row
+    {
+        { "source", "yourmod" },
+        { "like", "scavenger" },
+        { "name", "yourmod:brute" },
+        { "affix", "thick_skin" },                   // An elite from the start, with this affix
+        { "hp", 120 },
+    };
+}
+```
+
+`register_elite_affix(string source, string name, Dictionary<string, object> fields)`. Registering the same `source` and `name` again replaces the affix.
+
+| Field | What to write |
+|---|---|
+| `name` | (required) Name of the affix, shown on the mark over his head, a localization key |
+| `desc` | (required) Description shown when you point at the mark, a localization key |
+| `desc_nums` | Numbers for {0}, {1}... in the description, one or a list |
+| `gives` | Built-in effects, one or a list: shield less damage from the front, pierce_cover ignores half cover when shooting, retaliate hits back in melee, swift moves further, frenzy acts more when his people fall, overwatch his people never surrender, cover his people take bullets for him, last_stand acts more at low health, wrecker goes for your allies first |
+| `gun` | Whether elites with guns can draw it, default true |
+| `melee` | Whether melee elites can draw it, default true |
+| `needs_ally` | true: only drawn on trips where the player brought something that can be deployed as an ally |
+| `grudge` | true: the enemy from the Old Grudge trait can draw it as well; default false |
+| `state` | Your own state (on = unit) put on him, for your stat lines and moments to look at; it stays when he goes down |
+
+- **Register the `state` first**, on people, with `ends` set to `"room"`. With anything shorter it is removed at that point and not put back.
+- **If the player turns your mod off**: saved elites are still elites, without the affix.
 
 ## Let your code decide how enemies fight
 

@@ -1004,6 +1004,123 @@ private static void FollowTheCamp(Row site)
 - **People placed by budget**: with `budget`, The Long Night draws people from your list by threat and places them on the cells marked in `spots` and `budget_spots`. Your own enemies need a `cost`.
 - **Brutes**: you can write `grunts` already, but The Long Night has not released them, so nobody comes yet.
 
+## Events for tonight
+
+Interface version 18 and up. "Tonight" on the objective board, such as Packed or Power Outage, can have events of your own. They are drawn together with The Long Night's, at most one per site each night.
+
+What an event does comes from two places, and you can use both: built-in effects (more people, a blackout, some people with guns), which are fields; and your own, through `state`, which your modifiers, moments and buttons look for. This one brings one more person and takes 10 off everyone's hit chance with guns:
+
+```csharp
+private static void Leak(Func<string, object> lookup)
+{
+    var state = (Action<string, string, Row>)lookup("register_state");
+    var line = (Action<string, string, string, Row, object>)lookup("register_stat_line");
+    var tonight = (Action<string, string, Row>)lookup("register_tonight");
+    state("yourmod", "leak", new Row { { "on", "room" }, { "ends", "room" } });
+    // Steam blocks the view: 10 less hit chance for everyone's guns
+    line("yourmod", "leak_hit", "hit", new Row { { "side", "all" }, { "ways", new[] { "gun" } }, { "state", "leak" }, { "row", "leak" } }, -10);
+    tonight("yourmod", "leak", new Row
+    {
+        { "name", "leak" },
+        { "desc", "leak_desc" },
+        { "desc_nums", 10 },                                              // Fills {0} in the description
+        { "sites", new[] { "nightrun.rat_storage", "yourmod.depot" } },   // The rat site and your own
+        { "more", 1 },                                                    // One more person on the whole site
+        { "state", "leak" },                                              // Put on every room
+    });
+}
+```
+
+**How to tell it works**: look at the rat site or your own site on the objective board. On a night when it is drawn, "Tonight" says Leaking Pipes, and the description ends with the name of your mod. Shoot in a room and the hit preview has a -10 line.
+
+`register_tonight(string source, string name, Dictionary<string, object> fields)`. Registering the same `source` and `name` again replaces the event.
+
+| Field | What to write |
+|---|---|
+| `name` | (required) Name on the objective board, a localization key |
+| `desc` | (required) Description on the objective board, a localization key |
+| `desc_nums` | Numbers for {0}, {1}... in the description, one or a list |
+| `sites` | Where it can happen: a site ID or a list of them; "listed" means only at sites whose register_site names it under `tonight`; everywhere if left out |
+| `news` | Vanilla news event IDs it goes with, one or a list; on such a day the draw is among the matching ones, not the general ones. General if left out |
+| `more` | How many more people; more rats where extras come out of holes, for the whole location, 0 to 20 |
+| `fewer` | How many fewer people, for the whole location, 0 to 20 |
+| `fewer_who` | Who is missing: any (default) or thieves |
+| `come_back` | The missing ones return a few turns in, carrying goods. Whoever returns is a thief with a pipe, so use it with `fewer_who` = `thieves` |
+| `door_guards` | How many more people in the room with containers next to the entrance, for the whole location, 0 to 20. They are people, not rats, even where extras come out of holes |
+| `to_gun` | How many melee people carry a gun instead, for the whole location, 0 to 20 |
+| `to_pipe` | How many thieves with pistols carry a pipe instead, for the whole location, 0 to 20; nobody else changes |
+| `dark` | Blackout |
+| `wary` | Everyone inside is wary from the start |
+| `barter` | People waiting to talk trade goods for food and drink |
+| `high` | Cartel guards are high: shorter sight, more health. Nobody else changes |
+| `empty_box` | One container is empty |
+| `goods` | One more item in the core room's container, drawn from these item IDs, one or a list |
+| `pack_goods` | Part of the goods is moved to the container next to the entrance |
+| `state` | Your own state (on = room) put on every room except the boss room, for your stat lines, moments and buttons to look at |
+
+- Numbers such as `more` and `to_gun` can also be `"config:name"`, which follows The Long Night's settings.
+- **Tied to the news**: with `news`, it only happens on a day when the paper has that story, and the board shows the headline too.
+- **A wrong required field, `sites` or `news` rejects the whole event.** Any other wrong field is dropped on its own, with the reason in the log.
+- **Register the `state` first**, with `on` set to `"room"`. If it is missing or belongs on people, only this field is ignored and the log says so once.
+- If the player turns your mod off, a trip that already drew the event still plays through, without your effects.
+
+## Challenges
+
+Interface version 18 and up. Adds an option to the challenge window. Its points and supplies follow The Long Night's own rules.
+
+```csharp
+private static void Tired(Func<string, object> lookup)
+{
+    var state = (Action<string, string, Row>)lookup("register_state");
+    var line = (Action<string, string, string, Row, object>)lookup("register_stat_line");
+    var challenge = (Action<string, string, Row>)lookup("register_challenge");
+    state("yourmod", "tired", new Row { { "on", "room" }, { "ends", "room" } });
+    line("yourmod", "tired_walk", "cells", new Row { { "side", "you" }, { "ways", new[] { "my_walk" } }, { "state", "tired" } }, -1);
+    challenge("yourmod", "tired", new Row
+    {
+        { "name", "tired" },
+        { "desc", "tired_desc" },
+        { "desc_nums", new[] { 1, 10 } },
+        { "points", 2 },
+        { "hp_pct", 10 },        // Enemies have 10% more health
+        { "state", "tired" },    // Put on every room of a trip with this checked
+    });
+}
+```
+
+`register_challenge(string source, string name, Dictionary<string, object> fields)`. Registering the same `source` and `name` again replaces the challenge.
+
+| Field | What to write |
+|---|---|
+| `name` | (required) Name in the challenge window, a localization key |
+| `desc` | (required) One-line description in the challenge window, a localization key |
+| `desc_nums` | Numbers for {0}, {1}... in the description, one or a list |
+| `points` | (required) Points per level, 1 to 5; more points mean more supplies and a higher cap |
+| `levels` | Number of levels, 1 to 5, default 1; the numbers below are per level |
+| `sites` | Where it can happen: a site ID or a list of them; "listed" means only at sites whose register_site names it under `challenges`; everywhere if left out |
+| `need_lookout` | Where people are not hostile by default, the lookout challenge has to be picked first |
+| `more` | More people in the whole location; more rats where extras come out of holes, per level, 0 to 20 |
+| `to_gun` | How many melee people carry a gun instead, per level, 0 to 20 |
+| `armored` | How many people wear armor plates, per level, 0 to 20 |
+| `hp_pct` | Extra enemy health in percent, per level, 0 to 200 |
+| `damage_pct` | Extra enemy damage in percent, per level, 0 to 200 |
+| `hit` | Percentage points added to enemy hit chance, per level, 0 to 50 |
+| `move` | Extra cells enemies move each turn, per level, 0 to 5 |
+| `heal_cut_pct` | Percent less healing from your medical items; the total is capped, per level, 0 to 100 |
+| `wound_pct` | Percent of your maximum health missing at the start; at least 1 point is left, per level, 0 to 100 |
+| `wary` | Everyone inside is wary from the start, and nobody trades on this trip |
+| `enemy_first` | Enemies act once more as soon as they enter combat |
+| `firepower` | Guns of armed enemies are half a tier better per level, two levels at most in total |
+| `no_insurance` | No insurance for this trip |
+| `light` | One weapon in both hands together, not to be changed during the trip |
+| `state` | Your own state (on = room) put on every room, for your stat lines, moments and buttons to look at; if it has a level variable, the picked level is written there |
+
+- **Levels**: with `levels`, every number is per level, so three levels give three times as much. To make your `state` follow the level, give the state a variable called `level`; The Long Night writes the picked level into it.
+- **Several at once**: the same effect from different challenges adds up. Healing stops dropping at The Long Night's own limit, and guns get at most two levels better.
+- **Where it goes**: after The Long Night's own and before Expert and Master, with your mod's name in brackets. Expert and Master never lock it.
+- **If the player turns your mod off**: what they picked is kept but neither counted nor shown, and it is still picked when the mod is back.
+- **A wrong required field, `levels` or `sites` rejects the whole challenge.** Any other wrong field is dropped on its own.
+
 ## Buttons in the challenge window
 
 Interface version 14 and later. When the player clicks "Challenge" on the target board, your button can sit in the challenge window, left of the page controls, and open your own settings window.
@@ -1221,7 +1338,7 @@ private static void RegisterCrate()
     {
         { "front", new[] { 5, 13, 37, 19 } },        // The front in the picture: left, top, width, height
         { "top", new[] { 9, 1, 32, 12 } },           // The top in the picture
-        { "high", 60 }, { "deep", 70 },              // 0.6 tiles high, 0.7 tiles deep
+        { "deep", 70 },                              // 0.7 tiles deep
     });
 }
 ```
@@ -1235,7 +1352,7 @@ The second argument is the picture, written as "mod ID:picture name". A thing wi
 | `top` | Which part is the top. For `round`, the round opening; not used by `board`. | Filled with the colors of the front's top row. |
 | `side` | Which part is the side, `box` only. | The front is used. |
 | `rise` | What still stands on top: flames in a barrel, a lamp on a cabinet. Not used by `board`. | Nothing. |
-| `high` | Height in percent of a tile, 5 to 300. | 80. |
+| `high` | Height in percent of a tile, 5 to 300. Ignored on waist-high cells that stop bullets (boxes, cover): a registered thing there is drawn 0.8 tile high, as the rules block. Unregistered paper sheets are stretched up to 0.8 if lower, and pressed down by at most 15% if taller. | 80. |
 | `wide` | Width in percent of a tile, 5 to 300. | 90. |
 | `deep` | Depth in percent of a tile, 5 to 100. Not used by `board`. | 90. |
 | `glow` | `true`: stays bright in the dark, for lamps and screens. | Darkens with the room. |
@@ -1340,8 +1457,8 @@ To list these fields from code, use `site_fields`. It returns field name → des
 | `jobs` | How many people offer a job (register_job) tonight, 0 to 50, drawn from those present who have one; all of them if left out |
 | `boss` | Boss room settings; without a station that has boss = true they do nothing |
 | `armed_swap` | Who gets a gun on Armed to the Teeth (challenge or tonight's event): scavenger, trader, thief, thief_knife, cartel_melee, one or a list; nobody if left out |
-| `challenges` | Which of the challenges that only some sites have can be picked here: armed, lookout, firepower; none if left out, the other challenges are always there |
-| `tonight` | Which of tonight's events that only some sites have can happen here: armed, lower_blackout, mob_justice, new_guns, gun_buyers, pickpockets, barter, relief, fresh_trash, packed, testing; none if left out, the other events are always possible |
+| `challenges` | Which of the challenges that only some sites have can be picked here: armed, lookout, firepower, or one registered earlier with register_challenge and sites = listed (in full, mod_id:name, if another mod has it); none if left out, the other challenges are always there |
+| `tonight` | Which of tonight's events that only some sites have can happen here: armed, lower_blackout, mob_justice, new_guns, gun_buyers, pickpockets, barter, relief, fresh_trash, packed, testing, or one registered earlier with register_tonight and sites = listed (in full, mod_id:name, if another mod has it); none if left out, the other events are always possible |
 | `tonight_text` | Tonight's event to its description on the objective board, a localization key; the same names as tonight, and the ones that happen everywhere (crowded, sparse, blackout) |
 | `grunts` | Brutes, extra people in large rooms, a dictionary, see below; none if left out. The Long Night has not released brutes yet, so nobody comes for now |
 | `grudge` | Whether the enemy from the Old Grudge trait comes: none (default), common with an ordinary good gun, cartel with one from the cartel |
@@ -1920,7 +2037,7 @@ An action is a `Func<Dictionary<string, object>, Dictionary<string, object>>`: p
 | `cash() → value` | `arrive`, `room_done` | How many credits the player has |
 | `pay(amount) → ok` | `arrive`, `room_done` | The player pays amount credits; if short, nothing is paid, ok is false and why is cash |
 | `earn(amount, stolen) → ok` | `arrive`, `room_done` | The player receives amount credits. stolen = true: counts as stolen goods, costs standing if you were spotted, and is lost if you go down or give up |
-| `carried() → items` | `arrive`, `room_done` | What the player carries, one dictionary each: no, id, count, uses, where |
+| `carried() → items` | `arrive`, `room_done` | What the player carries, one dictionary each: no, id, count, uses, where, grid |
 | `take_item(item, count, uses, ground) → ok count uses` | `arrive`, `room_done` | Take something the player carries. item is an item id or a no from carried; count pieces or uses charges, one piece if omitted; ground = true also takes from the ground. Takes nothing when short. Returns what is left in count and uses |
 | `give_item(item, count, stolen) → ok` | `arrive`, `room_done` | Give count pieces (1 to 10); they go to the ground first, the rest to the loot window. stolen = true: counts as stolen and carries heat |
 | `draw_loot(tier, challenge, stolen) → ok` | `arrive`, `room_done` | Draw one item from a tier of this site's loot table and give it; tier is common, good, hot or jackpot. Challenges and alert count; challenge = false ignores challenges. stolen = true: counts as stolen and carries heat |

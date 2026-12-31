@@ -1,1 +1,0 @@
-import{_ as s,o as i,c as d,a2 as e}from"./chunks/framework.D06E2E-6.js";const p=JSON.parse('{"title":"思索","description":"","frontmatter":{},"headers":[],"relativePath":"附属模组指南/思索.md","filePath":"附属模组指南/思索.md"}'),a={name:"附属模组指南/思索.md"};function o(h,t,n,c,l,r){return i(),d("div",null,[...t[0]||(t[0]=[e("",38)])])}const E=s(a,[["render",o]]);export{p as __pageData,E as default};

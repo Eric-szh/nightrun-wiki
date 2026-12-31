@@ -368,6 +368,48 @@ Without `gun`, `set_state` and `drop_state` mean the gun that was just fired or 
 
 Reloading on the route map does not call `reloaded`, so the state is also taken off at the start of each turn from any gun in hand that has rounds.
 
+## Items for the utility slots
+
+Interface version 18 and up. The two utility slots in the gear window only take registered items. Once registered, your item fits, and works while it is there.
+
+```csharp
+private static void Rangefinder(Func<string, object> lookup)
+{
+    var state = (Action<string, string, Row>)lookup("register_state");
+    var line = (Action<string, string, string, Row, object>)lookup("register_stat_line");
+    var slot = (Action<string, string, Row>)lookup("register_slot_item");
+    state("yourmod", "ranging", new Row { { "ends", "trip" } });
+    line("yourmod", "ranging_hit", "hit", new Row { { "side", "you" }, { "ways", new[] { "gun" } }, { "state", "ranging" }, { "row", "rangefinder_name" } }, 5);
+    slot("yourmod", "yourmod.rangefinder", new Row
+    {
+        { "desc", "rangefinder_slot" },
+        { "desc_nums", new object[] { "config:BipodRangeBonus", 5 } },   // The Long Night's own numbers are "config:name"
+        { "gives", "long_range" },      // Better distance for guns
+        { "state", "ranging" },         // There while it is in the slot
+    });
+}
+```
+
+This registers the effect. Add the item itself with `dir.Add`, as in [Melee, Plates and Throwables](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Melee,_Plates_and_Throwables.md).
+
+**How to tell it works**: point at the rangefinder, and its tooltip has a section for the utility slot with your line under it. Put it in a slot and the gun panel shows the longer best distance. Aim in a room, and the hit preview has a +5 line.
+
+`register_slot_item(string source, string itemId, Dictionary<string, object> fields)`.
+
+| Field | What to write |
+|---|---|
+| `desc` | (required) The line under "in the utility slot" in the item's tooltip, a localization key |
+| `desc_nums` | Numbers for {0}, {1}... in the description, one or a list |
+| `gives` | Built-in effects, one or a list: long_range better distance for guns, no_point_blank cannot shoot adjacent people, aim_stack aiming stacks, aim_part choose a body part when shooting, steady_burst steadier bursts, aim_holds_hurt keeps aim when hurt, pierce hits one person behind the target, spare_mag cheaper reloads at a hit penalty, quiet_steps harder to notice when moving, stamina_up higher stamina cap, half_fed half food use, slot_guard lets you block, dazzle lets you dazzle (it is lit like the flashlight, so you are seen from further away), pry lets you shove, free_drugs drugs cost no action points, more_dependence dependence grows faster |
+| `use_from_slot` | true: can still be used with a double click while in the slot |
+| `state` | Your own state (on = unit) put on the player while it is in the slot, for your stat lines, moments and buttons to look at; removed when it is taken out |
+
+- **Without `desc` it is rejected.** Items The Long Night already takes (bipod, flashlight, spare magazines and so on) cannot be registered again, nor can one another mod has registered. Any other wrong field is dropped on its own.
+- **Two of the same** count once. Two items with the same built-in effect also count once.
+- **Before the room is cleared** it can be taken out but not put back, like The Long Night's own.
+- **`state`** goes on the player. Set `ends` to `"trip"`: with anything shorter it is removed at that point and only comes back in the next room. Taking the item out removes it, and its variables with it.
+- **Your armor-piercing ammo** needs no registration: The Long Night goes by ammo type, so it fits and pierces one person behind the target.
+
 ## How it works
 
 **Order**: The Long Night's own come first, then other mods in alphabetical order of mod ID. Within one mod, fixed numbers come before functions.
@@ -582,6 +624,7 @@ When a preview shows what would happen from another tile, `distance` and the `x`
 | `hp`, `max_hp` | `int` | Health and maximum health |
 | `pain` | `int` | Pain, 0 to 100 |
 | `down` | `bool` | Whether they are down |
+| `bleeding` | `int` | 1 while bleeding, 0 otherwise. Only inside a room. Interface version 18 |
 | `states` | dictionary | Your states on this person: state name to a dictionary of fields. States of other mods are not visible |
 | `armor_dur` | `int[]` | Durability left on each armor piece. Only on the hero and allies wearing armor. Interface version 12 |
 
@@ -697,6 +740,7 @@ register_moment(string source, string name, string moment, Dictionary<string, ob
 | `reloaded` | The player has reloaded, swapped the cell of a gun or loaded an underbarrel grenade, inside a room. Not called on the route map or for the cell of a stun weapon. Interface version 9 | The player |
 | `hurt` | Someone lost health, including from bleeding and your own `lose_hp`. Called once per shot of a burst, and once per person for a blast of pellets. Also called for the hit that takes them down, after `downed`. Interface version 9 | The one who lost health |
 | `dropped` | Trial. An enemy with `carries` goes down, surrenders, or throws it down and flees in pain. Not called when he gets out of the door. Interface version 10 | The one who dropped it |
+| `cleared` | The room is announced as cleared, once per room; not called again when you come back. Interface version 18 | The player |
 
 - **Attacking inside `fired`**: `strike`, `strike_blast`, `shift` and `lay` all work. What you do there never calls `fired` again, and `extra` is true in any `hurt` it causes.
 - **`hurt` can only look**: the only actions are `look`, `get_state`, `set_state`, `drop_state`, `tell` and `stop`, because an attack may still be halfway through. To hit or damage someone in response, record it in a state here: for damage done by the player's gunfire, act in `fired`; for damage taken on the enemies' turn, act in that enemy's `acted`, where `strike` needs `by` set to whoever does the hitting (left out, it is that enemy, and nothing happens). `turn_end` is a whole round late. See the example below.
@@ -819,7 +863,7 @@ For `target`, write a person's number, or the dictionary from `who` or `look`. W
 | `add_pain` | `amount` -9999 to 9999, `target` | `done`: `int`, the actual amount | Adds pain; negative takes it off |
 | `add_ap` | `amount` -99 to 99, `target` | `done`: `int`, the actual amount | Adds AP; negative takes it off, down to 0. Works on the player and allies, returns 0 for enemies |
 | `add_stamina` | `amount` -999 to 999, `target` | `done`: `int`, the actual amount | Adds Stamina; negative takes it off, down to 0, up to the maximum. Only the player has Stamina, returns 0 for anyone else. No food or water cost, writes nothing to the log. Interface version 14 |
-| `break_attack` | `target`; `wind_up`, `bool`, false when left out | `ok`, and `why` when it was not stopped | Stops an enemy's attack for this round, see below |
+| `break_attack` | `target`; `wind_up`, `bool`, false when left out; `only` | `ok`, and `why` when it was not stopped | Stops an enemy's attack for this round, see below |
 | `turn_hostile` | `target`, or `all` set to true | `ok`, and `why` when nobody turned | Trial. Turns an enemy hostile, along with his pack or, if he is `neutral`, every other `neutral`; `all` means everyone standing in the room. Interface version 10 |
 | `revive` | `hp`, 1 to maximum health, 1 if omitted | `ok`: `bool` | Leaves the one going down with this much health. Only in `before_down` |
 | `stop` | Nothing | `ok`: `bool` | See below |
@@ -845,6 +889,7 @@ For `target`, write a person's number, or the dictionary from `who` or `look`. W
 - **`break_attack`** (interface version 9 and up): this round the enemy does not strike, fire, throw flashbangs or steal, and does not hit back during the player's turn; the Gate Captain's responses all stop. Moving, fleeing, reloading, healing and throwing smoke go on as usual. The player sees the damage crossed out and the red tiles gone, and the combat log says the attack was interrupted; nothing is written when he was not going to attack this round, and `ok` is still true. It lasts until all enemies have acted this round.
   - While the enemy is winding up or about to release a big attack, it is not stopped unless you write `wind_up`: `ok` is false and `why` is `wind_up`. With it, that attack is called off at once, and the enemy does not attack this round either.
   - `why` can also be `target` (no such person, already down, or not an enemy) or `over` (the fight has ended).
+  - With `only` set to `"gun"`, only shooting is stopped, and melee goes on. If the enemy was not going to shoot, nothing is stopped: `ok` is false and `why` is `gun`. This is the only word it takes for now; with any other, nothing is stopped and `why` is `only`. Interface version 18.
   - Stopping the same enemy again returns `ok` true and does not add another round.
 - **`tell`**: the keys are the name of the moment plus `.log` (combat log) and `.float` (text above the head). If one is missing, that part is not shown. `{0}` is the name of `who`, `{1}` the name of `target`, and `{2}` the `amount`.
 - **Losing health and gaining pain are not logged by themselves.** Use `tell` to let the player know.
@@ -956,7 +1001,7 @@ Since interface version 10. **Trial**: names may still change.
 These open the base game's shop counter: their items on the left, the player's on the right, with the base game's price tablet and deals. They work wherever `show_dialog` works. A common place is the `act` of a dialog choice.
 
 ```csharp
-// A stall: three goods, buys at 70%, spends at most 200 per trip
+// A stall: three goods, buys at 70%, carries 200
 private static void Shop(Row ctx)
 {
     Do(ctx, "open_trade", new Row
@@ -1008,7 +1053,7 @@ Both accept:
 | `name` | The name of this stall. A stall is stocked once per trip; opened again, it keeps the remaining goods and money. | Required. |
 | `goods` | What they sell, up to 24 entries. Each is an item ID, or `item` and `count`, or `tier` and `challenge` (drawn as in `draw_loot`). | Sells nothing. |
 | `sell`, `buy` | The percentage of the normal price they ask and pay, 1 to 1000. | 100. |
-| `budget` | How many credits they can spend this trip. | No limit. |
+| `budget` | How many credits they carry; when you buy from them, half of what you pay is added back, as in the base game. | No limit. |
 
 `open_handover`:
 

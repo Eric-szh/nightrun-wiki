@@ -1,0 +1,1 @@
+import{_ as h,o as a,c as i,a2 as r}from"./chunks/framework.D06E2E-6.js";const f=JSON.parse('{"title":"手电筒","description":"","frontmatter":{},"headers":[],"relativePath":"items/手电筒.md","filePath":"items/手电筒.md"}'),e={name:"items/手电筒.md"};function d(n,t,l,m,b,o){return a(),i("div",null,[...t[0]||(t[0]=[r("",28)])])}const s=h(e,[["render",d]]);export{f as __pageData,s as default};

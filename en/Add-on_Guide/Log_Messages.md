@@ -11,6 +11,7 @@ The Long Night's log is here. Open it in Notepad:
 ```
 
 - It is rewritten every time the game starts and only covers the latest session.
+- To read it while the game is running, switch away from the game window first. The newest lines are written at that moment.
 - The log is in Chinese, even when the game is in English. The tables in this guide give the English meaning of each line.
 - `Player.log`, two folders up, is the game's own log. Look there if your mod did not load or an item failed to create.
 
@@ -24,6 +25,7 @@ Search for your mod ID first, for example `yourmod`. Then look at the word in sq
 | `[登记模式]` | Fire modes | [Fire Modes](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Fire_Modes.md#troubleshooting) |
 | `[登记]` | Modifiers, states and moments, and functions that failed while running, commanders included | [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#troubleshooting) |
 | `[登记]` with `倒下不丢的函数` | A `register_keepsake` function threw an exception | [Queries and Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md#troubleshooting) |
+| `[登记]` with `交格子的函数` | A `register_carried_grid` function threw an exception | [Queries and Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md#troubleshooting) |
 | `[登记] 射击模式` | A fire function threw an exception | [Fire Modes](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Fire_Modes.md#troubleshooting) |
 | `[地点登记]` | Registering a site | [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#troubleshooting) |
 | `[敌人登记]`, `[意图卡登记]` | Registering enemies and intent cards | [Enemies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#how-to-register-an-enemy) |

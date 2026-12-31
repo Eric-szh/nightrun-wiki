@@ -245,7 +245,7 @@ An ally whose `control` is `self` and that has a `brain` acts after the player e
 | `units` | array of dictionaries | Everyone in the room, the same as `units` for commanders, see [what your function receives](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#what-your-function-receives). |
 | `room` | dictionary | Your states on this room: state name to fields. |
 | `ap`, `stamina` | integer | The AP and stamina it has left. |
-| `moves` | array of dictionaries | The tiles it can reach this time, one each: `move` (`x`, `y`), `steps` walked, `ap` cost. Tiles farther away are not listed. |
+| `moves` | array of dictionaries | The tiles it can reach this time, one each: `move` (`x`, `y`), `steps` walked, `ap` cost. Tiles farther away are not listed. Neither are tiles it could only reach by stepping on something that hurts it, unless there is no other way to a hostile unit (or to the hero, when nobody is hostile). |
 | `acts` | array of dictionaries | The buttons it can press now, one each: `act`, `ap`, `stamina`, plus one of `target`, `cell` or `dir`. |
 | `map`, `smoke`, `pools`, `foe_traps` | as for commanders | Terrain, smoke, areas left on the ground, traps. |
 | `round`, `site`, `boss`, `difficulty` | as for commanders | Round number, site, whether it is a boss room, difficulty. |
@@ -432,7 +432,7 @@ A wrong `name`, `who`, `state`, `items` or `pick` refuses the whole button. A wr
 | `icon` | Picture on the button. | The name is shown. |
 | `who` | Who has it: `hero`, `ally` (every ally), an ally's registered name, or a list. An ally of another mod is `"mod_id:name"`. | `hero`. |
 | `state` | Only while this state is on the person or the room, written like `state` for modifiers. Gun states are not accepted; to check a gun, read `guns` on the `hero` in `can`. | No state needed. |
-| `items` | Only while holding or slotting one of these item IDs. Slots only know what The Long Night itself accepts, and the backpack does not count. | No item needed. |
+| `items` | Only while holding or slotting one of these item IDs. Slots know what The Long Night accepts and what `register_slot_item` adds; anything giving `dazzle` also counts as a flashlight, `pry` as a crowbar. The backpack does not count. | No item needed. |
 | `pick` | What to pick after pressing: `none`, `unit` (a person), `near` (an empty adjacent tile), `cell` (a tile), `dir` (up, down, left or right), `dir8` (those plus the four diagonals), `thing` ([something on a tile, a tile or a person](#buttons-on-things)). | `none`. |
 | `on` | With `pick` = `thing`: which kinds it applies to, one or a list, see below. | Required with `thing`. |
 | `at` | With `cell` in `on`: which tiles, a list of `{x, y}` or a function returning one. Interface version 9. | Required with `cell`. |
@@ -707,7 +707,8 @@ It returns `ok` and `items`, one dictionary per item or stack:
 | `id` | Item ID. |
 | `count` | How many are in the stack. |
 | `uses` | Uses left: for the game's items with a use count, salve and rubbing alcohol, and rounds for ammo. -1 for items without uses. |
-| `where` | `left` or `right` hand, `utility`, `backpack` or `pocket` (also first aid vest slots and pockets added by other mods). |
+| `where` | `left` or `right` hand, `utility`, `backpack` or `pocket` (also first aid vest slots and pockets added by other mods). Also `pocket` for a [registered grid](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md#count-a-grid-on-armor-as-carried). |
+| `grid` | The registered grid it is in: `"mod id:name"`, such as `"yourmod:pouch"`, or an empty string. A registered grid on a backpack is named too. Interface version 19 and up. |
 
 `use_item` uses up an item, or some of its uses. It first checks that the item is still there and that there is enough of it.
 
@@ -870,7 +871,7 @@ Actions in button and moment functions:
 - A room holds at most 12 pieces of cover (`tall` counts too), 20 other objects and 60 tiles of patches.
 - Enemy commander functions also receive `ground`, in the same form as the `ground` action.
 - To have it there from the start, skip `lay` and write it in the `legend` of your site (trial), see [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md). It is still there when the player comes back. A patch that would hurt the hero is not laid on the tile the hero starts on.
-- Enemies on patrol or checking a noise walk in straight lines and ignore `avoid`. Anyone pushed or dragged into a patch still sets it off.
+- Enemies that have not noticed the player (on patrol, wandering, or checking a noise) also walk around `avoid`. When there is no way around, enemies take the path with the fewest harmful tiles. Straight-line charges do not go around, and anyone pushed or dragged into a patch still sets it off.
 
 ### Cover two tiles wide
 
