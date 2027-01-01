@@ -174,6 +174,7 @@ All of them are optional. The Long Night follows the tags you set and uses the r
 | `nightrun.melee_two_hand` | Enabled | Follows the size | Two-handed. The weapon moves to the Two-handed damage row |
 | `nightrun.melee_long` | Enabled | Follows the size | Long |
 | `nightrun.melee_silence` | Enabled | Off | An enemy it hits who is still standing cannot call for help or warn others in that room |
+| `nightrun.melee_link` | Enabled | Off | Links the enemy it hits to the nearest other enemy within 2 tiles, until the end of the player's next turn. When the player takes health from one, the other loses half as much. Since 0.4.3 |
 
 - **For "Enabled" tags**, write `item.EnableTag("…")`. For tags with a value, write `item.ModifyTag("…", t => t.Enable().SetInt(42))`, and do not leave out `Enable()`.
 - **Tags can add a trait but not remove one.** A blade 7 tiles long is always Heavy. To avoid that, make the image shorter.

@@ -245,7 +245,7 @@ An ally whose `control` is `self` and that has a `brain` acts after the player e
 | `units` | array of dictionaries | Everyone in the room, the same as `units` for commanders, see [what your function receives](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#what-your-function-receives). |
 | `room` | dictionary | Your states on this room: state name to fields. |
 | `ap`, `stamina` | integer | The AP and stamina it has left. |
-| `moves` | array of dictionaries | The tiles it can reach this time, one each: `move` (`x`, `y`), `steps` walked, `ap` cost. Tiles farther away are not listed. Neither are tiles it could only reach by stepping on something that hurts it, unless there is no other way to a hostile unit (or to the hero, when nobody is hostile). |
+| `moves` | array of dictionaries | The tiles it can reach this time, one each: `move` (`x`, `y`), `steps` walked, `ap` cost. Tiles farther away are not listed. Nor are the room's entrance and exit tiles (it can walk through them but not stop there). Neither are tiles it could only reach by stepping on something that hurts it, unless there is no other way to a hostile unit (or to the hero, when nobody is hostile). |
 | `acts` | array of dictionaries | The buttons it can press now, one each: `act`, `ap`, `stamina`, plus one of `target`, `cell` or `dir`. |
 | `map`, `smoke`, `pools`, `foe_traps` | as for commanders | Terrain, smoke, areas left on the ground, traps. |
 | `round`, `site`, `boss`, `difficulty` | as for commanders | Round number, site, whether it is a boss room, difficulty. |

@@ -14,6 +14,10 @@ Ask The Long Night something from code, or get told when a Night Run starts or e
 | Whether an item is a gun the player can use on a Night Run | [is_gun](#is_gun) |
 | A gun's Night Run damage, hit chance, magazine and so on | [gun_stats](#gun_stats) |
 | What The Long Night adds to an item's tooltip | [item_tooltip](#item_tooltip) |
+| The numbers a gun would have with other parts | [preview_gun_stats](#preview_gun_stats) |
+| Whether a part fits | [can_fit_attachment](#can_fit_attachment) |
+| What a part itself changes | [attachment_definition](#attachment_definition) |
+| Whether numbers you saved are out of date | [rules_revision](#rules_revision) |
 | How many people a weapon has taken down | [weapon_kills](#weapon_kills) |
 | Which gear is worn or held now | [gear_item](#gear_item) |
 | The value of one of The Long Night's settings | [read_config](#read_config) |
@@ -234,6 +238,7 @@ During a Night Run, `care` stays at the value it had on departure. What this tri
 | `noise` | `int` | Loudness: 0 is silent, 1 carries 3 tiles, 2 and 3 carry 6 tiles, 4 fills the room | All |
 | `suppressed` | `int` | 0 for no suppressor, 1 for a makeshift suppressor, 2 for a suppressor | All |
 | `kills` | `int` | How many people it has taken down, same as [weapon_kills](#weapon_kills) | All |
+| `slots` | `Dictionary<string, object>[]` | Mod slots, one entry each: `id`, `type`, `open` (whether this gun has it), `item` (ID of the fitted part, empty if none). From version 21; slot names under [preview_gun_stats](#preview_gun_stats) | All |
 
 **The six stats**
 
@@ -413,6 +418,123 @@ private static void PrintGunFields()
     foreach (KeyValuePair<string, string> f in fields()) Debug.Log(f.Key + ": " + f.Value);
 }
 ```
+
+## Preview a refit (nothing is changed)
+
+These four functions exist from version 21. All are read-only: the gun and parts are not changed, no save ids are used up, no sound plays.
+
+### preview_gun_stats
+
+The numbers a gun would have when fitted the way you describe.
+
+```csharp
+Func<object, Dictionary<string, object>, Dictionary<string, object>>
+```
+
+| Argument | What to pass |
+|---|---|
+| 1st | The gun: a `GameItem` or the gun's item ID |
+| 2nd | The slots to change: slot name → part (`GameItem` or ID), `null` removes. Slots you leave out stay as they are; pass `null` for the whole dictionary to change nothing; add `{ "bare", true }` to start from an empty gun |
+
+Slot names are fixed: `stock`, `rail`, `barrel`, `magazine`, `under_rail`, `special_1`, `special_2`, `special_3`. Extra slots another mod adds to its own gun are `other_1` and up.
+
+- **Returns**: every key of [gun_stats](#gun_stats), plus `vanilla` (the six stats on the base game's panel, same key names; the top-level ones are those used on a Night Run) and `tooltip` (what `item_tooltip` would say after fitting).
+- **If any part does not fit**: only `refused` is returned, with no numbers. It is an array, one entry per part, with the keys of [can_fit_attachment](#can_fit_attachment).
+- **Returns `null`** when the 1st argument is not a gun.
+- **Cost**: about 20 to 25 ms per call on the development PC. Call it when the player changes a choice, not every frame.
+
+```csharp
+private static int DamageWith(GameItem gun, string muzzleId)
+{
+    var preview = ModHelper.Lookup<Func<object, Row, Row>>("nightrun", "preview_gun_stats");
+    Row s = preview != null ? preview(gun, new Row { { "barrel", muzzleId } }) : null;
+    if (s == null || s.ContainsKey("refused")) return -1;
+    return (int)s["damage"];
+}
+```
+
+### can_fit_attachment
+
+Whether a part fits this gun.
+
+```csharp
+Func<object, Dictionary<string, object>, string, object, Dictionary<string, object>>
+```
+
+| Argument | What to pass |
+|---|---|
+| 1st, 2nd | As for [preview_gun_stats](#preview_gun_stats) |
+| 3rd | The slot. It is treated as empty first, so swapping a part never conflicts with the old one. `null` means any slot |
+| 4th | The part: a `GameItem` or ID |
+
+| Returned key | Type | Meaning |
+|---|---|---|
+| `fits` | `bool` | Whether it fits |
+| `slot` | `string` | The slot it goes into |
+| `why` | `string` | Empty when it fits. `no_slot` the gun has not opened that slot, `wrong_slot` not a part for that kind of slot, `conflict` clashes with a part in another slot, `not_for_gun` this gun does not take it, `not_attachment` not a part |
+| `with` | `string[]` | For `conflict`, the slots it clashes with |
+
+It only says whether the gun and the part go together, not whether the player can touch them right now. If the combination in the 2nd argument does not fit by itself, you get the reason for that part. The base game has no part rule based on caliber; such limits are all in whether the gun takes the part.
+
+```csharp
+private static bool Fits(GameItem gun, string partId)
+{
+    var canFit = ModHelper.Lookup<Func<object, Row, string, object, Row>>("nightrun", "can_fit_attachment");
+    Row r = canFit != null ? canFit(gun, null, null, partId) : null;
+    return r != null && (bool)r["fits"];
+}
+```
+
+### attachment_definition
+
+```csharp
+Func<string, Dictionary<string, object>>
+```
+
+Pass a part's item ID. Returns `null` if it is not a part.
+
+| Returned key | Type | Meaning |
+|---|---|---|
+| `type` | `string` | Slot kind: `stock`, `rail`, `barrel`, `magazine`, `under_rail`, `special` |
+| `suppressor` | `int` | 0 not a suppressor, 1 makeshift suppressor, 2 suppressor |
+| `magazine` | `int` | Rounds held, 0 if not a magazine |
+| `group` | `string` | The base game's exclusive group name, empty if none |
+| `pct`, `flat` | `Dictionary<string, object>` | Percent and flat bonuses to the base game's six stats (key names as in `gun_stats`) |
+| `atlas`, `sprite` | `string` | The item's sprite atlas and sprite name |
+| `melee_slots` | `int` | Slots it takes as a melee mod, 0 if it cannot be one |
+
+```csharp
+private static string SlotTypeOf(string partId)
+{
+    var define = ModHelper.Lookup<Func<string, Row>>("nightrun", "attachment_definition");
+    Row d = define != null ? define(partId) : null;
+    return d != null ? (string)d["type"] : null;
+}
+```
+
+### rules_revision
+
+A short string that tells you whether numbers you saved need recalculating.
+
+```csharp
+Func<string, string>
+```
+
+Pass `"gun"`, `"attachment"`, `"melee"` or `"armor"`; anything else returns `null`. If two reads are equal, the same items give the same numbers. It can be compared across versions: a Long Night update that only changes art, interface or text keeps it.
+
+- It changes when the player changes the own-guns or caliber settings, or another mod registers a gun, and the [nightrun:rules_changed](#nightrun-rules-changed) message is sent.
+- **Not covered**: if another mod changes the numbers on its own parts, the string stays the same; check that mod's version. The string is built from samples, so recalculate important builds with `preview_gun_stats`.
+- It is computed on the first call, taking some tens of milliseconds, then remembered.
+
+```csharp
+private static bool Outdated(string savedGunRevision)
+{
+    var revision = ModHelper.Lookup<Func<string, string>>("nightrun", "rules_revision");
+    return revision != null && revision("gun") != savedGunRevision;
+}
+```
+
+Higher is better for the six stats; lower is better for `falloff`, `jam_permille`, `reload_cost`, `shot_ap` and `care_loss`.
 
 ## Functions for registering
 
@@ -759,6 +881,23 @@ private static void ListenBossPrize()
     {
         var p = (Row)payload;
         Debug.Log("[yourmod] prize " + p["item"] + " at " + p["location"] + ", gate " + (int)p["gate"]);
+    });
+}
+```
+
+### nightrun:rules_changed
+
+The player changed a setting that affects the numbers, and a [rules_revision](#rules_revision) you asked for really changed. From version 21.
+
+The payload is a dictionary: `kinds` (`string[]`) lists the ones that changed. It is not sent when the game starts; compare then yourself.
+
+```csharp
+private static void ListenRules()
+{
+    ModHelper.OnMessage("yourmod", "nightrun:rules_changed", (sender, payload) =>
+    {
+        var kinds = (string[])((Row)payload)["kinds"];
+        Debug.Log("[yourmod] recalculate " + string.Join(",", kinds));
     });
 }
 ```

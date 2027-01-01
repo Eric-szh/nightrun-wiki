@@ -704,6 +704,45 @@ The first six also work on a gun, for that gun only.
 |---|---|---|---|
 | `nightrun.mag_capacity` | Integer 1 to 999 | See [Set magazine capacity](#set-magazine-capacity) | Rounds this magazine holds. Out of range counts as not written |
 
+### On attachments
+
+| Tag | Type | If left out | What it does |
+|---|---|---|---|
+| `nightrun.part_fx` | String: names from the table below, separated by commas | No effect | While fitted to a gun, works the same as the attachment that has the effect built in. Unknown names are skipped and logged. From 0.4.3 |
+
+```csharp
+part.ModifyTag("nightrun.part_fx", t => t.Enable().SetString("keep_aim,step_on_kill"));   // Both effects
+```
+
+The tooltip of your attachment and the gun stats panel list these effects by themselves.
+
+| Name | Attachment that has it | While fitted |
+|---|---|---|
+| `retarget` | Compensator | Burst: after the target goes down, the remaining rounds go to an enemy next to them |
+| `keep_aim` | Laser Sight | Aim is kept if the target you aimed at is still up |
+| `keep_aim_kill` | Target Acquisition Device | After taking down the target you aimed at, aim is kept for the next one. Aim does not stack on this gun |
+| `watch_chains` | Guardian Stock | Overwatch continues after it takes someone down |
+| `step_on_kill` | Buckler Stock | Free movement after taking down an enemy |
+| `still_through_cover` | Bipod | Crate cover does not stop your shots if you have not moved this turn |
+| `last_kill_free_reload` | Ammo Display | After taking down an enemy with the last round, the next reload costs no AP |
+| `only_target` | Match Grade Barrel | Single shots can only hit the person you aim at. Does nothing on shotguns |
+| `stop_on_down` | Tuned Trigger Group | Burst stops once the target is down |
+| `one_hand` | Double Barrel Pistol Grip | Held in one hand. A gun that needs two hands loses 1 tile of range |
+| `snipe` | 1-8x Variable Scope | Enables Overwatch, plus Overwatch at 8x |
+| `step_on_aim` | Compact Scope | Free movement after aiming |
+| `quick_draw` | Express Foregrip | Taking the gun in hand costs the AP of a small item |
+| `shared_sight` | HIVEMIND AR Reflex Sight | Crate cover does not stop shots at targets your allies can see; while your allies can see an enemy, one extra free aim per turn |
+| `pour` | SMG kit for the Lin Heavy Industries L9 | Adds the Pour Out fire mode. Only on guns that fire two or more rounds at a time. The class of the gun does not change |
+| `triple_calibrated` | Lin Heavy Industries "Zhuifeng" barrel | 3-Round Bursts at a calibrated target ignore crate cover. The gun needs `calibrate` |
+| `step_on_calibrated` | Lin Heavy Industries skeleton stock | Free movement after a Single shot hits a calibrated target. The gun needs `calibrate` |
+| `laser_sight` | Laser sight for the Lin Heavy Industries F18 | Enables Overwatch; aim is kept if the target you aimed at is still up; bursts and sweeps have 10% more recoil |
+| `close_burst` | Stock for the Lin Heavy Industries F18 | Bursts and sweeps fire 2 more rounds at a target within 3 tiles |
+| `steady_switch` | Foregrip for the Lin Heavy Industries F18 | No hit penalty when a sweep or a redirected burst changes target |
+| `hide_body` | Suppressor for the Lin Heavy Industries F18 | If the first enemy to go down in the room goes down to this gun, the others grow suspicious after 6 turns instead of 3 |
+| `quiet_sniper` | Suppressor for the Lin Heavy Industries XS44 | Shooting someone more than 6 tiles away who has not noticed you does not reveal you to them or to those who hear the shot; alert rises by 8 to 12 instead. The gun is no quieter |
+| `long_scope` | Scope for the Lin Heavy Industries XS44 | Enables Overwatch; aiming costs no AP while every enemy you can see is more than 6 tiles away; the moment you aim or start Overwatch, enemies can spot you from 3 tiles farther |
+| `quick_reload` | Mag sleeve for the Lin Heavy Industries XS44 | Reloading costs at most 1 AP |
+
 ## Reference: calibers
 
 These numbers change with The Long Night's balance. The tooltip in the game is always right.

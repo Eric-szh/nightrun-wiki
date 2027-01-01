@@ -401,6 +401,7 @@ This registers the effect. Add the item itself with `dir.Add`, as in [Melee, Pla
 | `desc` | (required) The line under "in the utility slot" in the item's tooltip, a localization key |
 | `desc_nums` | Numbers for {0}, {1}... in the description, one or a list |
 | `gives` | Built-in effects, one or a list: long_range better distance for guns, no_point_blank cannot shoot adjacent people, aim_stack aiming stacks, aim_part choose a body part when shooting, steady_burst steadier bursts, aim_holds_hurt keeps aim when hurt, pierce hits one person behind the target, spare_mag cheaper reloads at a hit penalty, quiet_steps harder to notice when moving, stamina_up higher stamina cap, half_fed half food use, slot_guard lets you block, dazzle lets you dazzle (it is lit like the flashlight, so you are seen from further away), pry lets you shove, free_drugs drugs cost no action points, more_dependence dependence grows faster |
+| `cover_search` | A percent from 1 to 100: while it is in the slot when a room is entered for the first time, each piece of cover there has this chance to be searchable. With several slotted the highest applies; they do not add up. Interface version 21 and up |
 | `use_from_slot` | true: can still be used with a double click while in the slot |
 | `state` | Your own state (on = unit) put on the player while it is in the slot, for your stat lines, moments and buttons to look at; removed when it is taken out |
 
@@ -974,7 +975,7 @@ private static void Buy(Row ctx)
 - **You can call them in previews**: no real money or items move, and no dialog appears.
 - Other values of `why`: `over` means the fight has ended; `amount`, `item`, `tier` and `dialog` mean something was written wrong, and a line in the log says what.
 
-Parameters of `show_dialog`. All text is given as localization keys; with numbers, write `new object[] { key, number }`:
+Parameters of `show_dialog`. All text is given as localization keys; with numbers, write `new object[] { key, number }`; in the `text` and `pays` of a button, a slot can also take `new Row { { "item", item id } }` to show that item's name (API version 21):
 
 | Parameter | What to write | If left out |
 |---|---|---|

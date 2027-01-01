@@ -801,10 +801,38 @@ private static void RegisterPeople()
 - **Clicking**: a left click starts the talk. It costs no AP, but the person must be in sight. A right click opens the small menu, where the player can attack.
 - **`hello` and `again`**: the first click on a trip says `hello`, later clicks say `again`. When these are functions, they can also call actions such as `route_note`.
 - **`trade` and `swap`**: these open the counter from the shop, see [Counters](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#counters-trial) for the format. The name of the stall, the name and the portrait default to the person's own. A function is called on every click, and `null` means no button: use it for better goods at higher standing, or for no business on this trip. `swap` works `times` times per trip, then the button is greyed out.
-- **Buttons**: same format as `choices` in `register_event`, and `can` is asked again on every click. "Trade" and "Swap" come first, and a "Leave" is always added at the end. For how dialogs work and what a choice can do, see [Dialogs, money and items](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#dialogs-money-and-items-trial).
+- **Buttons**: same format as `choices` in `register_event`, and `can` is asked again on every click. "Trade" and "Swap" come first, buttons with `first` go before them, and a "Leave" is always added at the end. To decide on each click which buttons to show, make `options` a function that returns the list. For how dialogs work and what a choice can do, see [Dialogs, money and items](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#dialogs-money-and-items-trial).
 - **The ctx of these functions**: the same as for a button (see [What a button function can use](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#what-a-button-function-can-use)), with the person as `target`, plus three values: `first` (first talk on this trip; always false in `act`), `standing` (standings on departure) and `day`.
 - **If attacked**: every neutral person in the room turns hostile and fights as the `enemy` you chose. They stay hostile for the rest of the trip, even if you leave the room and come back, with no more talk or trade.
 - **When your mod is off**: the person does not appear and takes no place.
+
+### Add to the camp order list
+
+API version 21, experimental. The vendors in the Scavenger Camp keep an order list: the player pays up front and picks the goods up on the next visit. The list has four classes, and you can add your own items:
+
+```csharp
+private static void RegisterOrders()
+{
+    var add = ModHelper.Lookup<Action<string, Row>>("nightrun", "register_camp_order");
+    if (add == null) return;   // The Long Night is too old
+    add("yourmod.soap", new Row { { "source", "yourmod" }, { "class", "daily" }, { "item", "yourmod_soap" }, { "markup", 40 } });
+}
+```
+
+- `id` is `"your mod id.name"`. The Long Night's own twenty items are registered the same way and come first.
+- Name and price come from the item: the player pays the base price plus `markup` percent, one kind of item per order, the total rounded up.
+- A class with more than 4 items is split into pages.
+- If your mod is off when the player comes to collect, the money paid is refunded.
+- `camp_orders`, a `Func<Dictionary<string, object>[]>`, returns what is on the list now: `id`, `source`, `class`, `item`, `markup` for each.
+
+**Fields of an order item**
+
+| Field | What to write |
+|---|---|
+| `source` | Required: Your mod id, exactly as in manifest.xml |
+| `class` | Required: Which class: daily (household), food, medicine or material |
+| `item` | Required: Item id |
+| `markup` | Markup over the base price in percent, 0 to 500, default 25 |
 
 ### Let a person give jobs
 
@@ -1901,7 +1929,7 @@ register_site_moment(string source, string name, string siteId, string moment, D
 | `refuse` | A Func<Dictionary<string, object>, object>: return a line (same format as hello) and he only says that, with no buttons; null as usual |
 | `trade` | Trade with him: a dictionary with the parameters of open_trade (name, who and look default to his own), plus text (words on the button, Trade if left out); or a Func<Dictionary<string, object>, object> called on every click that returns one, null for no button |
 | `swap` | Swap goods with him: same as trade, with the parameters of open_handover, plus times (how many swaps per trip, default 1); the button says Swap without text |
-| `options` | Buttons in the dialog, one dictionary each, at most 5, same format as choices in register_event |
+| `options` | Buttons in the dialog, one dictionary each, at most 5, same format as choices in register_event, plus first (true puts it before Trade and Swap); or a Func<Dictionary<string, object>, object> called on every click that returns a list of them, null for none |
 | `look` | The portrait: an image of your mod, or the name of a base game customer portrait such as maleScav1 |
 | `piece` | Battle picture as "mod_id:picture", from Textures/Items in your mod; looks like enemy if left out |
 | `body` | An animated figure, same format as body in register_enemy; piece is then ignored. Follows enemy if left out |

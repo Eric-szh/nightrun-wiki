@@ -1,0 +1,1 @@
+import{_ as i,o as h,c as a,a2 as r}from"./chunks/framework.D06E2E-6.js";const g=JSON.parse('{"title":"拾荒客营地","description":"","frontmatter":{},"headers":[],"relativePath":"拾荒客营地.md","filePath":"拾荒客营地.md"}'),d={name:"拾荒客营地.md"};function n(e,t,l,m,u,f){return h(),a("div",null,[...t[0]||(t[0]=[r("",56)])])}const w=i(d,[["render",n]]);export{g as __pageData,w as default};

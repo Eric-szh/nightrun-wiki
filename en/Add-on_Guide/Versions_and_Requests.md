@@ -45,6 +45,7 @@ Numbers change with balance. The in-game tooltip is always current. To read the 
 | 18 | 0.4.1 | Tonight's events `register_tonight` and challenges `register_challenge`, see [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#events-for-tonight); elite affixes `register_elite_affix` and `affix` of an enemy, see [Enemies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#elite-affixes); utility slot items `register_slot_item`, `only` of `break_attack`, `bleeding` of a person and the `cleared` moment, see [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#items-for-the-utility-slots) |
 | 19 | 0.4.1 | Grids on armor that count as carried: `register_carried_grid`, and `grid` in `carried`; `gear_item` returns the item in a gear slot; the `nightrun:gear_changed` message. See [Queries and Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md#count-a-grid-on-armor-as-carried) |
 | 20 | 0.4.2 | The `cells` stat has a new way, `my_step`: the steps before and after Point-Blank, and free tiles. See [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md) |
+| 21 | 0.4.3 | Refit previews and part queries: `preview_gun_stats`, `can_fit_attachment`, `attachment_definition`, `rules_revision`, the `nightrun:rules_changed` message, and `slots` in `gun_stats`. See [Queries and Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md#preview-a-refit-nothing-is-changed). The camp's order list: `register_camp_order`, `camp_order_fields`, `camp_orders`; `options` of a person can be a function, and a button can set `first`; dialog button text can show an item's name. See [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#add-to-the-camp-order-list); `cover_search` of utility slot items (searchable cover), see [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#items-for-the-utility-slots) |
 
 Tags do not depend on the interface version:
 
@@ -52,6 +53,7 @@ Tags do not depend on the interface version:
 |---|---|
 | Revolver feed, `nightrun.gun_revolver_feed` | 0.3.2 |
 | Multi-barrel guns, `nightrun.gun_barrels`, and throwables, `nightrun.throw` | 0.3.3 |
+| Attachment effects, `nightrun.part_fx`; linking melee weapons, `nightrun.melee_link` | 0.4.3 |
 
 ## Not possible yet
 

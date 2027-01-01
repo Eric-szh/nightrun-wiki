@@ -896,6 +896,45 @@ The first six also work on a gun, for that gun only.
 |---|---|---|---|
 | `nightrun.mag_capacity` | Integer 1 to 999 | See [Set magazine capacity](#set-magazine-capacity) | Rounds this magazine holds. Out of range counts as not written |
 
+### On attachments
+
+| Tag | Type | If left out | What it does |
+|---|---|---|---|
+| `nightrun.part_fx` | String: names from the table below, separated by commas | No effect | While fitted to a gun, works the same as the attachment that has the effect built in. Unknown names are skipped and logged. From 0.4.3 |
+
+```csharp
+part.ModifyTag("nightrun.part_fx", t => t.Enable().SetString("keep_aim,step_on_kill"));   // Both effects
+```
+
+The tooltip of your attachment and the gun stats panel list these effects by themselves.
+
+| Name | Attachment that has it | While fitted |
+|---|---|---|
+| `retarget` | Compensator | Burst: after the target goes down, the remaining rounds go to an enemy next to them |
+| `keep_aim` | Laser Sight | Aim is kept if the target you aimed at is still up |
+| `keep_aim_kill` | Target Acquisition Device | After taking down the target you aimed at, aim is kept for the next one. Aim does not stack on this gun |
+| `watch_chains` | Guardian Stock | Overwatch continues after it takes someone down |
+| `step_on_kill` | Buckler Stock | Free movement after taking down an enemy |
+| `still_through_cover` | Bipod | Crate cover does not stop your shots if you have not moved this turn |
+| `last_kill_free_reload` | Ammo Display | After taking down an enemy with the last round, the next reload costs no AP |
+| `only_target` | Match Grade Barrel | Single shots can only hit the person you aim at. Does nothing on shotguns |
+| `stop_on_down` | Tuned Trigger Group | Burst stops once the target is down |
+| `one_hand` | Double Barrel Pistol Grip | Held in one hand. A gun that needs two hands loses 1 tile of range |
+| `snipe` | 1-8x Variable Scope | Enables Overwatch, plus Overwatch at 8x |
+| `step_on_aim` | Compact Scope | Free movement after aiming |
+| `quick_draw` | Express Foregrip | Taking the gun in hand costs the AP of a small item |
+| `shared_sight` | HIVEMIND AR Reflex Sight | Crate cover does not stop shots at targets your allies can see; while your allies can see an enemy, one extra free aim per turn |
+| `pour` | SMG kit for the Lin Heavy Industries L9 | Adds the Pour Out fire mode. Only on guns that fire two or more rounds at a time. The class of the gun does not change |
+| `triple_calibrated` | Lin Heavy Industries "Zhuifeng" barrel | 3-Round Bursts at a calibrated target ignore crate cover. The gun needs `calibrate` |
+| `step_on_calibrated` | Lin Heavy Industries skeleton stock | Free movement after a Single shot hits a calibrated target. The gun needs `calibrate` |
+| `laser_sight` | Laser sight for the Lin Heavy Industries F18 | Enables Overwatch; aim is kept if the target you aimed at is still up; bursts and sweeps have 10% more recoil |
+| `close_burst` | Stock for the Lin Heavy Industries F18 | Bursts and sweeps fire 2 more rounds at a target within 3 tiles |
+| `steady_switch` | Foregrip for the Lin Heavy Industries F18 | No hit penalty when a sweep or a redirected burst changes target |
+| `hide_body` | Suppressor for the Lin Heavy Industries F18 | If the first enemy to go down in the room goes down to this gun, the others grow suspicious after 6 turns instead of 3 |
+| `quiet_sniper` | Suppressor for the Lin Heavy Industries XS44 | Shooting someone more than 6 tiles away who has not noticed you does not reveal you to them or to those who hear the shot; alert rises by 8 to 12 instead. The gun is no quieter |
+| `long_scope` | Scope for the Lin Heavy Industries XS44 | Enables Overwatch; aiming costs no AP while every enemy you can see is more than 6 tiles away; the moment you aim or start Overwatch, enemies can spot you from 3 tiles farther |
+| `quick_reload` | Mag sleeve for the Lin Heavy Industries XS44 | Reloading costs at most 1 AP |
+
 ## Reference: calibers
 
 These numbers change with The Long Night's balance. The tooltip in the game is always right.
@@ -1413,6 +1452,7 @@ All of them are optional. The Long Night follows the tags you set and uses the r
 | `nightrun.melee_two_hand` | Enabled | Follows the size | Two-handed. The weapon moves to the Two-handed damage row |
 | `nightrun.melee_long` | Enabled | Follows the size | Long |
 | `nightrun.melee_silence` | Enabled | Off | An enemy it hits who is still standing cannot call for help or warn others in that room |
+| `nightrun.melee_link` | Enabled | Off | Links the enemy it hits to the nearest other enemy within 2 tiles, until the end of the player's next turn. When the player takes health from one, the other loses half as much. Since 0.4.3 |
 
 - **For "Enabled" tags**, write `item.EnableTag("…")`. For tags with a value, write `item.ModifyTag("…", t => t.Enable().SetInt(42))`, and do not leave out `Enable()`.
 - **Tags can add a trait but not remove one.** A blade 7 tiles long is always Heavy. To avoid that, make the image shorter.
@@ -2524,6 +2564,7 @@ This registers the effect. Add the item itself with `dir.Add`, as in [Melee, Pla
 | `desc` | (required) The line under "in the utility slot" in the item's tooltip, a localization key |
 | `desc_nums` | Numbers for {0}, {1}... in the description, one or a list |
 | `gives` | Built-in effects, one or a list: long_range better distance for guns, no_point_blank cannot shoot adjacent people, aim_stack aiming stacks, aim_part choose a body part when shooting, steady_burst steadier bursts, aim_holds_hurt keeps aim when hurt, pierce hits one person behind the target, spare_mag cheaper reloads at a hit penalty, quiet_steps harder to notice when moving, stamina_up higher stamina cap, half_fed half food use, slot_guard lets you block, dazzle lets you dazzle (it is lit like the flashlight, so you are seen from further away), pry lets you shove, free_drugs drugs cost no action points, more_dependence dependence grows faster |
+| `cover_search` | A percent from 1 to 100: while it is in the slot when a room is entered for the first time, each piece of cover there has this chance to be searchable. With several slotted the highest applies; they do not add up. Interface version 21 and up |
 | `use_from_slot` | true: can still be used with a double click while in the slot |
 | `state` | Your own state (on = unit) put on the player while it is in the slot, for your stat lines, moments and buttons to look at; removed when it is taken out |
 
@@ -3097,7 +3138,7 @@ private static void Buy(Row ctx)
 - **You can call them in previews**: no real money or items move, and no dialog appears.
 - Other values of `why`: `over` means the fight has ended; `amount`, `item`, `tier` and `dialog` mean something was written wrong, and a line in the log says what.
 
-Parameters of `show_dialog`. All text is given as localization keys; with numbers, write `new object[] { key, number }`:
+Parameters of `show_dialog`. All text is given as localization keys; with numbers, write `new object[] { key, number }`; in the `text` and `pays` of a button, a slot can also take `new Row { { "item", item id } }` to show that item's name (API version 21):
 
 | Parameter | What to write | If left out |
 |---|---|---|
@@ -4228,10 +4269,38 @@ private static void RegisterPeople()
 - **Clicking**: a left click starts the talk. It costs no AP, but the person must be in sight. A right click opens the small menu, where the player can attack.
 - **`hello` and `again`**: the first click on a trip says `hello`, later clicks say `again`. When these are functions, they can also call actions such as `route_note`.
 - **`trade` and `swap`**: these open the counter from the shop, see [Counters](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#counters-trial) for the format. The name of the stall, the name and the portrait default to the person's own. A function is called on every click, and `null` means no button: use it for better goods at higher standing, or for no business on this trip. `swap` works `times` times per trip, then the button is greyed out.
-- **Buttons**: same format as `choices` in `register_event`, and `can` is asked again on every click. "Trade" and "Swap" come first, and a "Leave" is always added at the end. For how dialogs work and what a choice can do, see [Dialogs, money and items](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#dialogs-money-and-items-trial).
+- **Buttons**: same format as `choices` in `register_event`, and `can` is asked again on every click. "Trade" and "Swap" come first, buttons with `first` go before them, and a "Leave" is always added at the end. To decide on each click which buttons to show, make `options` a function that returns the list. For how dialogs work and what a choice can do, see [Dialogs, money and items](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#dialogs-money-and-items-trial).
 - **The ctx of these functions**: the same as for a button (see [What a button function can use](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#what-a-button-function-can-use)), with the person as `target`, plus three values: `first` (first talk on this trip; always false in `act`), `standing` (standings on departure) and `day`.
 - **If attacked**: every neutral person in the room turns hostile and fights as the `enemy` you chose. They stay hostile for the rest of the trip, even if you leave the room and come back, with no more talk or trade.
 - **When your mod is off**: the person does not appear and takes no place.
+
+### Add to the camp order list
+
+API version 21, experimental. The vendors in the Scavenger Camp keep an order list: the player pays up front and picks the goods up on the next visit. The list has four classes, and you can add your own items:
+
+```csharp
+private static void RegisterOrders()
+{
+    var add = ModHelper.Lookup<Action<string, Row>>("nightrun", "register_camp_order");
+    if (add == null) return;   // The Long Night is too old
+    add("yourmod.soap", new Row { { "source", "yourmod" }, { "class", "daily" }, { "item", "yourmod_soap" }, { "markup", 40 } });
+}
+```
+
+- `id` is `"your mod id.name"`. The Long Night's own twenty items are registered the same way and come first.
+- Name and price come from the item: the player pays the base price plus `markup` percent, one kind of item per order, the total rounded up.
+- A class with more than 4 items is split into pages.
+- If your mod is off when the player comes to collect, the money paid is refunded.
+- `camp_orders`, a `Func<Dictionary<string, object>[]>`, returns what is on the list now: `id`, `source`, `class`, `item`, `markup` for each.
+
+**Fields of an order item**
+
+| Field | What to write |
+|---|---|
+| `source` | Required: Your mod id, exactly as in manifest.xml |
+| `class` | Required: Which class: daily (household), food, medicine or material |
+| `item` | Required: Item id |
+| `markup` | Markup over the base price in percent, 0 to 500, default 25 |
 
 ### Let a person give jobs
 
@@ -5328,7 +5397,7 @@ register_site_moment(string source, string name, string siteId, string moment, D
 | `refuse` | A Func<Dictionary<string, object>, object>: return a line (same format as hello) and he only says that, with no buttons; null as usual |
 | `trade` | Trade with him: a dictionary with the parameters of open_trade (name, who and look default to his own), plus text (words on the button, Trade if left out); or a Func<Dictionary<string, object>, object> called on every click that returns one, null for no button |
 | `swap` | Swap goods with him: same as trade, with the parameters of open_handover, plus times (how many swaps per trip, default 1); the button says Swap without text |
-| `options` | Buttons in the dialog, one dictionary each, at most 5, same format as choices in register_event |
+| `options` | Buttons in the dialog, one dictionary each, at most 5, same format as choices in register_event, plus first (true puts it before Trade and Swap); or a Func<Dictionary<string, object>, object> called on every click that returns a list of them, null for none |
 | `look` | The portrait: an image of your mod, or the name of a base game customer portrait such as maleScav1 |
 | `piece` | Battle picture as "mod_id:picture", from Textures/Items in your mod; looks like enemy if left out |
 | `body` | An animated figure, same format as body in register_enemy; piece is then ignored. Follows enemy if left out |
@@ -6639,7 +6708,7 @@ An ally whose `control` is `self` and that has a `brain` acts after the player e
 | `units` | array of dictionaries | Everyone in the room, the same as `units` for commanders, see [what your function receives](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#what-your-function-receives). |
 | `room` | dictionary | Your states on this room: state name to fields. |
 | `ap`, `stamina` | integer | The AP and stamina it has left. |
-| `moves` | array of dictionaries | The tiles it can reach this time, one each: `move` (`x`, `y`), `steps` walked, `ap` cost. Tiles farther away are not listed. Neither are tiles it could only reach by stepping on something that hurts it, unless there is no other way to a hostile unit (or to the hero, when nobody is hostile). |
+| `moves` | array of dictionaries | The tiles it can reach this time, one each: `move` (`x`, `y`), `steps` walked, `ap` cost. Tiles farther away are not listed. Nor are the room's entrance and exit tiles (it can walk through them but not stop there). Neither are tiles it could only reach by stepping on something that hurts it, unless there is no other way to a hostile unit (or to the hero, when nobody is hostile). |
 | `acts` | array of dictionaries | The buttons it can press now, one each: `act`, `ap`, `stamina`, plus one of `target`, `cell` or `dir`. |
 | `map`, `smoke`, `pools`, `foe_traps` | as for commanders | Terrain, smoke, areas left on the ground, traps. |
 | `round`, `site`, `boss`, `difficulty` | as for commanders | Round number, site, whether it is a boss room, difficulty. |
@@ -8243,6 +8312,10 @@ Ask The Long Night something from code, or get told when a Night Run starts or e
 | Whether an item is a gun the player can use on a Night Run | [is_gun](#is_gun) |
 | A gun's Night Run damage, hit chance, magazine and so on | [gun_stats](#gun_stats) |
 | What The Long Night adds to an item's tooltip | [item_tooltip](#item_tooltip) |
+| The numbers a gun would have with other parts | [preview_gun_stats](#preview_gun_stats) |
+| Whether a part fits | [can_fit_attachment](#can_fit_attachment) |
+| What a part itself changes | [attachment_definition](#attachment_definition) |
+| Whether numbers you saved are out of date | [rules_revision](#rules_revision) |
 | How many people a weapon has taken down | [weapon_kills](#weapon_kills) |
 | Which gear is worn or held now | [gear_item](#gear_item) |
 | The value of one of The Long Night's settings | [read_config](#read_config) |
@@ -8463,6 +8536,7 @@ During a Night Run, `care` stays at the value it had on departure. What this tri
 | `noise` | `int` | Loudness: 0 is silent, 1 carries 3 tiles, 2 and 3 carry 6 tiles, 4 fills the room | All |
 | `suppressed` | `int` | 0 for no suppressor, 1 for a makeshift suppressor, 2 for a suppressor | All |
 | `kills` | `int` | How many people it has taken down, same as [weapon_kills](#weapon_kills) | All |
+| `slots` | `Dictionary<string, object>[]` | Mod slots, one entry each: `id`, `type`, `open` (whether this gun has it), `item` (ID of the fitted part, empty if none). From version 21; slot names under [preview_gun_stats](#preview_gun_stats) | All |
 
 **The six stats**
 
@@ -8642,6 +8716,123 @@ private static void PrintGunFields()
     foreach (KeyValuePair<string, string> f in fields()) Debug.Log(f.Key + ": " + f.Value);
 }
 ```
+
+## Preview a refit (nothing is changed)
+
+These four functions exist from version 21. All are read-only: the gun and parts are not changed, no save ids are used up, no sound plays.
+
+### preview_gun_stats
+
+The numbers a gun would have when fitted the way you describe.
+
+```csharp
+Func<object, Dictionary<string, object>, Dictionary<string, object>>
+```
+
+| Argument | What to pass |
+|---|---|
+| 1st | The gun: a `GameItem` or the gun's item ID |
+| 2nd | The slots to change: slot name → part (`GameItem` or ID), `null` removes. Slots you leave out stay as they are; pass `null` for the whole dictionary to change nothing; add `{ "bare", true }` to start from an empty gun |
+
+Slot names are fixed: `stock`, `rail`, `barrel`, `magazine`, `under_rail`, `special_1`, `special_2`, `special_3`. Extra slots another mod adds to its own gun are `other_1` and up.
+
+- **Returns**: every key of [gun_stats](#gun_stats), plus `vanilla` (the six stats on the base game's panel, same key names; the top-level ones are those used on a Night Run) and `tooltip` (what `item_tooltip` would say after fitting).
+- **If any part does not fit**: only `refused` is returned, with no numbers. It is an array, one entry per part, with the keys of [can_fit_attachment](#can_fit_attachment).
+- **Returns `null`** when the 1st argument is not a gun.
+- **Cost**: about 20 to 25 ms per call on the development PC. Call it when the player changes a choice, not every frame.
+
+```csharp
+private static int DamageWith(GameItem gun, string muzzleId)
+{
+    var preview = ModHelper.Lookup<Func<object, Row, Row>>("nightrun", "preview_gun_stats");
+    Row s = preview != null ? preview(gun, new Row { { "barrel", muzzleId } }) : null;
+    if (s == null || s.ContainsKey("refused")) return -1;
+    return (int)s["damage"];
+}
+```
+
+### can_fit_attachment
+
+Whether a part fits this gun.
+
+```csharp
+Func<object, Dictionary<string, object>, string, object, Dictionary<string, object>>
+```
+
+| Argument | What to pass |
+|---|---|
+| 1st, 2nd | As for [preview_gun_stats](#preview_gun_stats) |
+| 3rd | The slot. It is treated as empty first, so swapping a part never conflicts with the old one. `null` means any slot |
+| 4th | The part: a `GameItem` or ID |
+
+| Returned key | Type | Meaning |
+|---|---|---|
+| `fits` | `bool` | Whether it fits |
+| `slot` | `string` | The slot it goes into |
+| `why` | `string` | Empty when it fits. `no_slot` the gun has not opened that slot, `wrong_slot` not a part for that kind of slot, `conflict` clashes with a part in another slot, `not_for_gun` this gun does not take it, `not_attachment` not a part |
+| `with` | `string[]` | For `conflict`, the slots it clashes with |
+
+It only says whether the gun and the part go together, not whether the player can touch them right now. If the combination in the 2nd argument does not fit by itself, you get the reason for that part. The base game has no part rule based on caliber; such limits are all in whether the gun takes the part.
+
+```csharp
+private static bool Fits(GameItem gun, string partId)
+{
+    var canFit = ModHelper.Lookup<Func<object, Row, string, object, Row>>("nightrun", "can_fit_attachment");
+    Row r = canFit != null ? canFit(gun, null, null, partId) : null;
+    return r != null && (bool)r["fits"];
+}
+```
+
+### attachment_definition
+
+```csharp
+Func<string, Dictionary<string, object>>
+```
+
+Pass a part's item ID. Returns `null` if it is not a part.
+
+| Returned key | Type | Meaning |
+|---|---|---|
+| `type` | `string` | Slot kind: `stock`, `rail`, `barrel`, `magazine`, `under_rail`, `special` |
+| `suppressor` | `int` | 0 not a suppressor, 1 makeshift suppressor, 2 suppressor |
+| `magazine` | `int` | Rounds held, 0 if not a magazine |
+| `group` | `string` | The base game's exclusive group name, empty if none |
+| `pct`, `flat` | `Dictionary<string, object>` | Percent and flat bonuses to the base game's six stats (key names as in `gun_stats`) |
+| `atlas`, `sprite` | `string` | The item's sprite atlas and sprite name |
+| `melee_slots` | `int` | Slots it takes as a melee mod, 0 if it cannot be one |
+
+```csharp
+private static string SlotTypeOf(string partId)
+{
+    var define = ModHelper.Lookup<Func<string, Row>>("nightrun", "attachment_definition");
+    Row d = define != null ? define(partId) : null;
+    return d != null ? (string)d["type"] : null;
+}
+```
+
+### rules_revision
+
+A short string that tells you whether numbers you saved need recalculating.
+
+```csharp
+Func<string, string>
+```
+
+Pass `"gun"`, `"attachment"`, `"melee"` or `"armor"`; anything else returns `null`. If two reads are equal, the same items give the same numbers. It can be compared across versions: a Long Night update that only changes art, interface or text keeps it.
+
+- It changes when the player changes the own-guns or caliber settings, or another mod registers a gun, and the [nightrun:rules_changed](#nightrun-rules-changed) message is sent.
+- **Not covered**: if another mod changes the numbers on its own parts, the string stays the same; check that mod's version. The string is built from samples, so recalculate important builds with `preview_gun_stats`.
+- It is computed on the first call, taking some tens of milliseconds, then remembered.
+
+```csharp
+private static bool Outdated(string savedGunRevision)
+{
+    var revision = ModHelper.Lookup<Func<string, string>>("nightrun", "rules_revision");
+    return revision != null && revision("gun") != savedGunRevision;
+}
+```
+
+Higher is better for the six stats; lower is better for `falloff`, `jam_permille`, `reload_cost`, `shot_ap` and `care_loss`.
 
 ## Functions for registering
 
@@ -8992,6 +9183,23 @@ private static void ListenBossPrize()
 }
 ```
 
+### nightrun:rules_changed
+
+The player changed a setting that affects the numbers, and a [rules_revision](#rules_revision) you asked for really changed. From version 21.
+
+The payload is a dictionary: `kinds` (`string[]`) lists the ones that changed. It is not sent when the game starts; compare then yourself.
+
+```csharp
+private static void ListenRules()
+{
+    ModHelper.OnMessage("yourmod", "nightrun:rules_changed", (sender, payload) =>
+    {
+        var kinds = (string[])((Row)payload)["kinds"];
+        Debug.Log("[yourmod] recalculate " + string.Join(",", kinds));
+    });
+}
+```
+
 ## Troubleshooting
 
 The Long Night writes the reason to `%USERPROFILE%\AppData\LocalLow\Questing Goose Studio\Probably Stolen\ModData\nightrun\probe_latest.txt`. Open it in Notepad and search for the text below. The log is in Chinese.
@@ -9141,6 +9349,7 @@ Numbers change with balance. The in-game tooltip is always current. To read the 
 | 18 | 0.4.1 | Tonight's events `register_tonight` and challenges `register_challenge`, see [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#events-for-tonight); elite affixes `register_elite_affix` and `affix` of an enemy, see [Enemies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#elite-affixes); utility slot items `register_slot_item`, `only` of `break_attack`, `bleeding` of a person and the `cleared` moment, see [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#items-for-the-utility-slots) |
 | 19 | 0.4.1 | Grids on armor that count as carried: `register_carried_grid`, and `grid` in `carried`; `gear_item` returns the item in a gear slot; the `nightrun:gear_changed` message. See [Queries and Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md#count-a-grid-on-armor-as-carried) |
 | 20 | 0.4.2 | The `cells` stat has a new way, `my_step`: the steps before and after Point-Blank, and free tiles. See [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md) |
+| 21 | 0.4.3 | Refit previews and part queries: `preview_gun_stats`, `can_fit_attachment`, `attachment_definition`, `rules_revision`, the `nightrun:rules_changed` message, and `slots` in `gun_stats`. See [Queries and Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md#preview-a-refit-nothing-is-changed). The camp's order list: `register_camp_order`, `camp_order_fields`, `camp_orders`; `options` of a person can be a function, and a button can set `first`; dialog button text can show an item's name. See [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#add-to-the-camp-order-list); `cover_search` of utility slot items (searchable cover), see [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#items-for-the-utility-slots) |
 
 Tags do not depend on the interface version:
 
@@ -9148,6 +9357,7 @@ Tags do not depend on the interface version:
 |---|---|
 | Revolver feed, `nightrun.gun_revolver_feed` | 0.3.2 |
 | Multi-barrel guns, `nightrun.gun_barrels`, and throwables, `nightrun.throw` | 0.3.3 |
+| Attachment effects, `nightrun.part_fx`; linking melee weapons, `nightrun.melee_link` | 0.4.3 |
 
 ## Not possible yet
 
