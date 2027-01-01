@@ -254,7 +254,7 @@ The Long Night's own plates, for comparison:
 
 - **Temporary HP** is always 10, less when Durability is not full. The Long Night's plates give 10 to 20.
 - **Price** does not drop with Durability.
-- **Repairs** work the same: with a metal ingot in the store, and not during a Night Run.
+- **Repairs** work the same: with a metal ingot in the store; during a Night Run only while you are at a rest room.
 - **A vest of your own** does not fit an Armor slot. Only plates do.
 
 ## Throwables

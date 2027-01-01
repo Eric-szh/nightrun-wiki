@@ -497,7 +497,7 @@ Returning `null` or an empty dictionary changes nothing. If both `pct` and `num`
 | `pain_pct` | Pain gained per hit | `mul` | None | No | |
 | `ap` | AP cost. Firing costs at least 1, everything else at least 0 | `add` | All `pay_` situations | Yes | 99 |
 | `stamina` | Stamina cost, at least 0 | `add` | Same as `ap`, but only `pay_skill`, `pay_melee` and `pay_aim` cost stamina | Yes | 99 |
-| `cells` | Tiles per move, at least 0 | `add` | `my_walk`, `my_charge`, `card_walk`, `foe_walk` | No | 99 |
+| `cells` | Tiles per move, at least 0 | `add` | `my_walk`, `my_charge`, `my_step`, `card_walk`, `foe_walk` | No | 99 |
 | `kick` | Recoil per shot | `mul` | None | Yes | |
 | `shots` | Shots per action. Only the player's bullet guns, not shotguns or grenades. At least 1, and never more than what is loaded | `add` | None | Yes | 999 |
 | `again` | Chance to fire again after an action, in points. Player only | `add` | None | Yes | 100 |
@@ -536,6 +536,7 @@ Returning `null` or an empty dictionary changes nothing. If both `pct` and `num`
 | `pay_break` | Breaking free when grabbed |
 | `my_walk` | The player moves |
 | `my_charge` | The player charges |
+| `my_step` | The player moves some other way: the steps before and after Point-Blank, or free tiles from a stock or a scope. Each grant counts once. Interface version 20 and up |
 | `card_walk` | An enemy moves according to the intent card shown |
 | `foe_walk` | An enemy without an intent card moves or charges, or shifts between two shots |
 | `alert_near` | Alert: stopping beside someone who has not spotted you, or passing by them |
@@ -1076,6 +1077,7 @@ Both accept:
 | `stats` | The base game's trade statistics |
 
 - **A handover must match exactly**: one item short, one too many, something they refuse, or a bag with something in it is not accepted, and they say why. Attachments go along with their gun. With `worth`, anything above the amount is not refunded.
+- **The base game's packed materials** (electronic parts trays, compacted scrap, wire spools and so on) count as the material inside: with `wants` set to 2 `wire`, a wire spool with 2 left is an exact match and the whole spool is handed over. Upgrade tree costs work the same way, taking one unit at a time.
 - **After closing**, items the player placed but did not trade return to the backpack, then to the ground. The counter closes first when leaving the room, extracting, going down or saving, so nothing stays on it. When going down, the items are lost under the same rules as the backpack.
 - **Bought and received items** count as loot from this trip.
 - Dialogs and counters share one line and appear one at a time.

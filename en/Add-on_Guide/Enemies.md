@@ -426,7 +426,7 @@ If `source` or `like` is wrong, the whole enemy is rejected. If any other field 
 | `den_thug_knife` | Thug from the thieves' den, cleaver, cannot be copied |
 | `den_carrier` | Carrier: runs for the back door X with a crate, so the layout needs an X; if he turns up in a room without one (from people or extras) he just stands there, cannot be copied |
 
-These names also work in `legend`, `people` and `deck`.
+These names also work in `legend`, `people` and `deck`. `deck` does not take `den_thug`, `den_thug_knife` or `den_carrier`; for the thugs' cards write `thief` or `thief_knife`.
 
 ## Intent cards
 
@@ -596,7 +596,8 @@ private static void ThickSkin(Func<string, object> lookup)
 
 - Write `affix` on your own enemy and he is an elite from the start: the short name for your own, one of the nine words under `gives` for The Long Night's, `"mod_id:name"` for another mod's. His health is what you wrote, or that of whoever he copies.
 - With `grudge`, the enemy from the Old Grudge starting trait can draw it as well, along with The Long Night's four.
-- `gun`, `melee` and `needs_ally` are for random elites in ordinary rooms, which The Long Night has not released yet.
+- `needs_ally` also applies to that enemy: without a deployable ally brought from the start, he cannot draw this affix.
+- `gun` and `melee` are for random elites in ordinary rooms, which The Long Night has not released yet.
 
 ```csharp
 private static Row Brute()

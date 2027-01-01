@@ -131,7 +131,7 @@ Fields that go with a step:
 | Field | Use |
 |---|---|
 | `to`, `cell`, `cell2` | Who it is aimed at, which tile |
-| `times` | How many times, or `hurt` (until armor no longer stops it all), `down` (until they fall). Reloads and ends turns on its own |
+| `times` | How many times, or `hurt` (until armor no longer stops it all), `down` (until they fall); these two need `to`. Reloads and ends turns on its own |
 | `want` | Which shots hit, `"100100"` |
 | `as` | Names the step so lines can use its numbers |
 | `rounds`, `mode` | What to switch to when `do` is `ammo` or `mode` |

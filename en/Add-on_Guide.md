@@ -1014,7 +1014,7 @@ register_gun(string itemId, Dictionary<string, object> fields)
 
 | Field | Type | If left out | What it does |
 |---|---|---|---|
-| `source` | String | Required; the whole call is refused without it | Your mod ID, the same as in `manifest.xml`. If it is wrong and the player turns your mod off, the entries stay until the game restarts |
+| `source` | String | Required; a `register_gun` call without it is still accepted, filed under the calling mod, with a log line asking you to add it | Your mod ID, the same as in `manifest.xml`. If it is wrong and the player turns your mod off, the entries stay until the game restarts |
 | `source_name` | String | `source` is shown | What the "Gun Stats" panel shows after "From:" |
 | `show_source` | Bool | true | Whether the panel shows "From:" |
 | `layer` | `"main"` or `"fallback"` | `"main"` | `"fallback"` ranks below item tags |
@@ -1167,7 +1167,8 @@ When registering:
 | `[登记枪] 枪 的 栏：给的是 200，最多 99，照 99 算` (at most 99, counted as 99) | Above the maximum | Stay within the range in the table |
 | `[登记枪] 枪 的 栏：给的是 1，要 true 或 false` (needs true or false) | You wrote a number for a bool | Write `true` or `false` |
 | `[登记枪] 枪 的 gun_class：给的是 "riffle"，只收 pistol、smg、shotgun、rifle、sniper、mg` (only these are accepted) | The word is misspelled | Use one from the list |
-| `[登记枪] 枪 的 source：缺了或和登回调时的不一样，整行不收` (source missing or different, whole call refused) | There is no `source`, or the one in `add` differs from `register_with_config` | Write your mod ID |
+| `[登记枪] 枪 的 source：没写，照收，记在 模组 名下；请作者补上` (no source, accepted and filed under that mod) | A `register_gun` call has no `source`. If the caller cannot be identified, the line ends with `认不出是哪个模组登的` | Write your mod ID |
+| `[登记枪] 枪 的 source：缺了或和登回调时的不一样，整行不收` (source missing or different, whole call refused) | The `source` in `add` differs from `register_with_config`, or `source` is empty or not a string | Write your mod ID |
 | `[登记枪] 枪 的 source：nightrun 是长夜自己的名字，不收` (nightrun is The Long Night's own name, refused) | `source` is set to `nightrun` | Write your own mod ID |
 | `[登记枪] 缺物品 id 或栏目表，不收` (item ID or fields missing, refused) | The item ID is empty or the dictionary is `null` | Pass both |
 | `[登记枪] 枪：打着仗不能登记，不收` (cannot register during a run, refused) | Too late, the player is already in a room | Move it to `ModHook.OnModItemDirectoryInit` |
@@ -1492,7 +1493,7 @@ The Long Night's own plates, for comparison:
 
 - **Temporary HP** is always 10, less when Durability is not full. The Long Night's plates give 10 to 20.
 - **Price** does not drop with Durability.
-- **Repairs** work the same: with a metal ingot in the store, and not during a Night Run.
+- **Repairs** work the same: with a metal ingot in the store; during a Night Run only while you are at a rest room.
 - **A vest of your own** does not fit an Armor slot. Only plates do.
 
 ## Throwables
@@ -2050,7 +2051,7 @@ Works out who `n` shots go to, spread the way Sweep does it, and returns the num
 int[] SweepTargets(object target, int n)
 ```
 
-Besides the target, it counts only visible enemies on the eight tiles around them, 3 people at most in total.
+Besides the target, it counts only enemies on the eight tiles around them who are visible and not completely hidden by a crate or wall, 3 people at most in total.
 
 ### CanFireOnce
 
@@ -2619,7 +2620,7 @@ Returning `null` or an empty dictionary changes nothing. If both `pct` and `num`
 | `pain_pct` | Pain gained per hit | `mul` | None | No | |
 | `ap` | AP cost. Firing costs at least 1, everything else at least 0 | `add` | All `pay_` situations | Yes | 99 |
 | `stamina` | Stamina cost, at least 0 | `add` | Same as `ap`, but only `pay_skill`, `pay_melee` and `pay_aim` cost stamina | Yes | 99 |
-| `cells` | Tiles per move, at least 0 | `add` | `my_walk`, `my_charge`, `card_walk`, `foe_walk` | No | 99 |
+| `cells` | Tiles per move, at least 0 | `add` | `my_walk`, `my_charge`, `my_step`, `card_walk`, `foe_walk` | No | 99 |
 | `kick` | Recoil per shot | `mul` | None | Yes | |
 | `shots` | Shots per action. Only the player's bullet guns, not shotguns or grenades. At least 1, and never more than what is loaded | `add` | None | Yes | 999 |
 | `again` | Chance to fire again after an action, in points. Player only | `add` | None | Yes | 100 |
@@ -2658,6 +2659,7 @@ Returning `null` or an empty dictionary changes nothing. If both `pct` and `num`
 | `pay_break` | Breaking free when grabbed |
 | `my_walk` | The player moves |
 | `my_charge` | The player charges |
+| `my_step` | The player moves some other way: the steps before and after Point-Blank, or free tiles from a stock or a scope. Each grant counts once. Interface version 20 and up |
 | `card_walk` | An enemy moves according to the intent card shown |
 | `foe_walk` | An enemy without an intent card moves or charges, or shifts between two shots |
 | `alert_near` | Alert: stopping beside someone who has not spotted you, or passing by them |
@@ -3198,6 +3200,7 @@ Both accept:
 | `stats` | The base game's trade statistics |
 
 - **A handover must match exactly**: one item short, one too many, something they refuse, or a bag with something in it is not accepted, and they say why. Attachments go along with their gun. With `worth`, anything above the amount is not refunded.
+- **The base game's packed materials** (electronic parts trays, compacted scrap, wire spools and so on) count as the material inside: with `wants` set to 2 `wire`, a wire spool with 2 left is an exact match and the whole spool is handed over. Upgrade tree costs work the same way, taking one unit at a time.
 - **After closing**, items the player placed but did not trade return to the backpack, then to the ground. The counter closes first when leaving the room, extracting, going down or saving, so nothing stays on it. When going down, the items are lost under the same rules as the backpack.
 - **Bought and received items** count as loot from this trip.
 - Dialogs and counters share one line and appear one at a time.
@@ -3400,7 +3403,7 @@ Fields that go with a step:
 | Field | Use |
 |---|---|
 | `to`, `cell`, `cell2` | Who it is aimed at, which tile |
-| `times` | How many times, or `hurt` (until armor no longer stops it all), `down` (until they fall). Reloads and ends turns on its own |
+| `times` | How many times, or `hurt` (until armor no longer stops it all), `down` (until they fall); these two need `to`. Reloads and ends turns on its own |
 | `want` | Which shots hit, `"100100"` |
 | `as` | Names the step so lines can use its numbers |
 | `rounds`, `mode` | What to switch to when `do` is `ammo` or `mode` |
@@ -4374,7 +4377,7 @@ private static Row ColdStation()
 - **Kinds of containers**: with `box_kinds` on the layout, each container has its own name and picture, and items are sorted by `item_box`. Items you do not list go in the container that already holds the most items.
 - **The vault**: containers of the kind named in `vault` hold the vault's own loot. Close it off with a card door, `d`. Do not put target containers, exits, switches or people inside, and do not let anyone move there, so that players without a card can still finish the room. Using a card alerts everyone in the room and turns them hostile.
 - **A site made only of themed rooms**: set `by_theme` to `true` in `loot`. The four tiers in `loot` are then not needed, and every station with a fight needs a `theme`. Classes of goods for the exits still go in `loot`.
-- With `look` set to a name such as `upper_med`, the card takes that zone's colour. For the floor, walls and furniture to change as well, set the site's `look` to `upper`.
+- With `look` set to a name such as `upper_med`, the room belongs to that zone: the card takes the zone's colour and the route map draws it as part of the zone. For the floor, walls and furniture to change as well, set the site's `look` to `upper`.
 
 ### Same layout, different places each trip
 
@@ -5130,12 +5133,12 @@ What you list in `items` also has to be in the four tiers. On leaving, goods of 
 |---|---|
 | `id` | Required: "your_mod_id.name", used by theme on a station; two sites cannot share one |
 | `name` | Required: Its name, a localization key: shown when you point at the card on the route map |
-| `look` | Colour of the card and, with look = upper on the site, floor, walls, light and decorations: upper_lobby, upper_med_out, upper_med, upper_sec_out, upper_sec, upper_eng_out, upper_eng, upper_ser_out, upper_ser; as the rest of the site if left out |
+| `look` | Which Upper Levels zone it belongs to: the card takes the zone colour, the route map draws it in that zone and, with look = upper on the site, floor, walls, light and decorations change too: upper_lobby, upper_med_out, upper_med, upper_sec_out, upper_sec, upper_eng_out, upper_eng, upper_ser_out, upper_ser; as the rest of the site if left out |
 | `loot` | Required: What containers in these rooms hold, a dictionary, see below |
 | `item_box` | Item id to the kind of container it goes in, an id from box_kinds; anything not listed, or whose kind is not in the room, goes in the fullest container |
 | `vault` | A vault, a dictionary, see below; none if left out |
 | `rules` | Special rules here, a list: cold, or shelf_tip (shelves, F, can be pushed over) |
-| `carry` | Which consumables the mercenaries in it carry: lobby, med, sec, eng or ser; none if left out |
+| `carry` | Which consumables the mercenaries in it carry: lobby, med, sec, eng, ser; none if left out |
 | `card` | Which department's card opens the card door (d) in the layout: sec (default), med, eng or ser; a command card opens any |
 
 **`loot` of a theme**
@@ -5990,7 +5993,7 @@ If `source` or `like` is wrong, the whole enemy is rejected. If any other field 
 | `den_thug_knife` | Thug from the thieves' den, cleaver, cannot be copied |
 | `den_carrier` | Carrier: runs for the back door X with a crate, so the layout needs an X; if he turns up in a room without one (from people or extras) he just stands there, cannot be copied |
 
-These names also work in `legend`, `people` and `deck`.
+These names also work in `legend`, `people` and `deck`. `deck` does not take `den_thug`, `den_thug_knife` or `den_carrier`; for the thugs' cards write `thief` or `thief_knife`.
 
 ## Intent cards
 
@@ -6160,7 +6163,8 @@ private static void ThickSkin(Func<string, object> lookup)
 
 - Write `affix` on your own enemy and he is an elite from the start: the short name for your own, one of the nine words under `gives` for The Long Night's, `"mod_id:name"` for another mod's. His health is what you wrote, or that of whoever he copies.
 - With `grudge`, the enemy from the Old Grudge starting trait can draw it as well, along with The Long Night's four.
-- `gun`, `melee` and `needs_ally` are for random elites in ordinary rooms, which The Long Night has not released yet.
+- `needs_ally` also applies to that enemy: without a deployable ally brought from the start, he cannot draw this affix.
+- `gun` and `melee` are for random elites in ordinary rooms, which The Long Night has not released yet.
 
 ```csharp
 private static Row Brute()
@@ -6973,7 +6977,7 @@ private static void Shout(Row ctx)
 }
 ```
 
-Returns `ok`, `hit` (whether it landed), `lost` (health taken) and `down`. If nothing was done, `ok` is false and `why` is `over` (the fight is over), `by`, `target`, `gun` (wrong gun arguments), `sight`, `reach` or `guard` (the attacker was first put down by an enemy on overwatch). In previews nothing is really hit and the likelier outcome is returned.
+Returns `ok`, `hit` (whether it landed), `lost` (health taken) and `down`. If nothing was done, `ok` is false and `why` is `over` (the fight is over), `by`, `target`, `gun` (wrong gun arguments), `sight` (not visible, or fully hidden behind a box or wall), `reach` or `guard` (the attacker was first put down by an enemy on overwatch). In previews nothing is really hit and the likelier outcome is returned.
 
 ```csharp
 private static void Shoot(Row ctx)
@@ -9128,14 +9132,15 @@ Numbers change with balance. The in-game tooltip is always current. To read the 
 | 9 | 0.3.10 | The `play` action; `target` for enemy commanders; `was` on a site; `trip_get` and `trip_set` in button and moment functions. The `break_attack` action: stops an enemy's attack for this round while they still move, flee and heal. The `fired`, `reloaded` and `hurt` moments; `gun`, which tells one gun from another; `gun` for `on` in `register_state`. `on` of a button also takes `box`, `cell` and `unit`, with the new `at` field. `carried` lists what the hero carries, `use_item` uses up an item or some of its uses. `look` in `register_gun` changes the picture drawn in hand to match this one gun's rounds, mode and states. A new `pierce` field in `register_gun` |
 | 10 | 0.3.10 | Allies: the `next_to` adjacency question; `register_trait` and `trait_fields` register rat traits, `traits_of` and `set_traits` read and write them, see [Give rats new traits](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Allies.md#give-rats-new-traits); Sites (trial): `zones` with `name`, `color` and `loot`; `name`, `zone`, `vault`, `never_blocks`, the `stop` kind and `events` on stations; `entry_exit` and `shortcut_after` on maps; `send_home` on layouts. The `arrive` and `room_done` moments; the `absent`, `complete`, `route_note`, `no_challenge`, `let_go`, `people`, `notice`, `not_theft` and `send_home` actions, where those that change a room also work in `arrive` with a `room`; `spotted` and `masked` in `ctx`, `entered` in `rooms`. `register_event` and `event_fields` register an event on the route. `register_person` and `person_fields` register a person to talk to, brought in by `people` on a station, `people_at` in a layout and `set_people` in `depart`. `register_job` and `job_fields` register a job; `jobs` on a site and `set_jobs` in `depart` set how many people offer one tonight; the `job_info`, `job_step`, `job_keep` and `job_drop` actions; `jobs` in the `ctx` of a person. `tiles` on zones; `card_text` and `special` on stations; `kind` and `hostile` in `look`. `theft_seen` and `steal` in buttons and moments. `add_rep` also works in `arrive`, `room_done` and battle, added when the trip is settled. See [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md). Trial: `tall` for `form` in `register_ground`, with the new `avoid`, `topple`, `width`, `sturdy` and `bleed` fields, and `picture` on a `patch`; things on tiles in the `legend` of a site; `neutral` for `attitude` of an enemy, with the new `pack`, `guard`, `rout_pct`, `head`, `carries` and `runs_when_alerted` fields and `guard_at` in a layout; `on_hit` of `register_ally`; the `dropped` moment and the `turn_hostile` action; `register_locked_box`, locked boxes in the `legend` of a site and the `locked_box` action. Trial: the `show_dialog`, `cash`, `pay`, `earn`, `take_item`, `give_item` and `draw_loot` actions, plus `carried` in `arrive` and `room_done` of sites, see [Dialogs, money and items](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#dialogs-money-and-items-trial); the `open_trade` and `open_handover` actions (with `worth_pct` and `stolen`), see [Counters](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#counters-trial) |
 | 11 | 0.3.10.1 | A new `stolen_line` field in `open_handover`: what they say when refusing something stolen from this site |
-| 12 | 0.3.10.2 | `ground_fields` lists the fields `register_ground` takes; upgrade trees and turret parts: `register_upgrade_tree`, `register_upgrade`, `register_board_piece`, `register_turret_part`, see [Upgrade Trees and Turret Parts](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Upgrade_Trees_and_Turret_Parts.md); allies: `fallen` of `heal`, action `mend_armor`, acting while going down, `say` of `strike` and `strike_line`, `ap`, `stunned` and `armor_dur` in `look`, `sounds` and `down_head` of `register_ally`; next version (trial): `left`, `middle` and `right` for `place` of `register_action` |
+| 12 | 0.3.10.2 | `ground_fields` lists the fields `register_ground` takes; upgrade trees and turret parts: `register_upgrade_tree`, `register_upgrade`, `register_board_piece`, `register_turret_part`, see [Upgrade Trees and Turret Parts](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Upgrade_Trees_and_Turret_Parts.md); allies: `fallen` of `heal`, action `mend_armor`, acting while going down, `say` of `strike` and `strike_line`, `ap`, `stunned` and `armor_dur` in `look`, `sounds` and `down_head` of `register_ally`; 0.4.0 (trial): `left`, `middle` and `right` for `place` of `register_action` |
 | 13 | 0.3.10.2 | Sites: every field used by The Long Night's own five sites is open. Ambushes (`ambush`), themed rooms (`themes`, `box_kinds`), people who change places (`spots`, `watch_sets`), people placed by budget (`budget`), the first-clear `prize`, `challenges` and `tonight` for some sites, `unlock`, `bring`, `house_rule`, `alert_order` and more; numbers can be `"config:Name"`; card doors, shutters, machines, shelves and back doors in layouts; five new kinds of people. See [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#ambushes-themed-rooms-and-people-who-move-around) |
-| 14 | Next release | Buttons in the challenge window: `register_challenge_button`, `challenge_button_fields`. See [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#buttons-in-the-challenge-window); Alert and Stamina: modifiers `alert_gain` and `stamina_gain`, action `add_stamina`, `alert` and `alert_max` in `look`, see [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md) |
-| 15 | Next release | Hold-W explanations: `register_ponder`, `ponder_fields`, `ponder` in `ctx`. See [Ponder](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Ponder.md) |
-| 16 | Next release | Trial. Animated figures and your own motions: `register_body`, `register_motion`, `register_skeleton` with `body_fields`, `motion_fields`, `skeleton_fields`; `body` for enemies, allies and people at stations; `motion` in the `play` action; body size of enemies and allies, `body_width` and `body_height`. See [Figures and Motions](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Figures_and_Motions.md) |
-| 17 | Next release | Views: `camera` for fire modes and buttons, `keeps_target` for buttons; `register_solid`, `solid_fields`: give your boxes and barrels thickness when the view is low, see [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#boxes-and-barrels-in-the-low-view); trial: `desc` of `register_ground`, an extra line when the mouse is over the thing |
-| 18 | Next release | Tonight's events `register_tonight` and challenges `register_challenge`, see [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#events-for-tonight); elite affixes `register_elite_affix` and `affix` of an enemy, see [Enemies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#elite-affixes); utility slot items `register_slot_item`, `only` of `break_attack`, `bleeding` of a person and the `cleared` moment, see [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#items-for-the-utility-slots) |
-| 19 | Next release | Grids on armor that count as carried: `register_carried_grid`, and `grid` in `carried`; `gear_item` returns the item in a gear slot; the `nightrun:gear_changed` message. See [Queries and Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md#count-a-grid-on-armor-as-carried) |
+| 14 | 0.4.0 | Buttons in the challenge window: `register_challenge_button`, `challenge_button_fields`. See [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#buttons-in-the-challenge-window); Alert and Stamina: modifiers `alert_gain` and `stamina_gain`, action `add_stamina`, `alert` and `alert_max` in `look`, see [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md) |
+| 15 | 0.4.0 | Hold-W explanations: `register_ponder`, `ponder_fields`, `ponder` in `ctx`. See [Ponder](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Ponder.md) |
+| 16 | 0.4.0 | Trial. Animated figures and your own motions: `register_body`, `register_motion`, `register_skeleton` with `body_fields`, `motion_fields`, `skeleton_fields`; `body` for enemies, allies and people at stations; `motion` in the `play` action; body size of enemies and allies, `body_width` and `body_height`. See [Figures and Motions](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Figures_and_Motions.md) |
+| 17 | 0.4.0 | Views: `camera` for fire modes and buttons, `keeps_target` for buttons; `register_solid`, `solid_fields`: give your boxes and barrels thickness when the view is low, see [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#boxes-and-barrels-in-the-low-view); trial: `desc` of `register_ground`, an extra line when the mouse is over the thing |
+| 18 | 0.4.1 | Tonight's events `register_tonight` and challenges `register_challenge`, see [Sites](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Sites.md#events-for-tonight); elite affixes `register_elite_affix` and `affix` of an enemy, see [Enemies](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Enemies.md#elite-affixes); utility slot items `register_slot_item`, `only` of `break_attack`, `bleeding` of a person and the `cleared` moment, see [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md#items-for-the-utility-slots) |
+| 19 | 0.4.1 | Grids on armor that count as carried: `register_carried_grid`, and `grid` in `carried`; `gear_item` returns the item in a gear slot; the `nightrun:gear_changed` message. See [Queries and Messages](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Queries_and_Messages.md#count-a-grid-on-armor-as-carried) |
+| 20 | 0.4.2 | The `cells` stat has a new way, `my_step`: the steps before and after Point-Blank, and free tiles. See [Modifiers, States and Moments](https://nightrun-wiki.pages.dev/en/Add-on_Guide/Modifiers,_States_and_Moments.md) |
 
 Tags do not depend on the interface version:
 

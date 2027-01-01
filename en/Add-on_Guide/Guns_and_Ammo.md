@@ -822,7 +822,7 @@ register_gun(string itemId, Dictionary<string, object> fields)
 
 | Field | Type | If left out | What it does |
 |---|---|---|---|
-| `source` | String | Required; the whole call is refused without it | Your mod ID, the same as in `manifest.xml`. If it is wrong and the player turns your mod off, the entries stay until the game restarts |
+| `source` | String | Required; a `register_gun` call without it is still accepted, filed under the calling mod, with a log line asking you to add it | Your mod ID, the same as in `manifest.xml`. If it is wrong and the player turns your mod off, the entries stay until the game restarts |
 | `source_name` | String | `source` is shown | What the "Gun Stats" panel shows after "From:" |
 | `show_source` | Bool | true | Whether the panel shows "From:" |
 | `layer` | `"main"` or `"fallback"` | `"main"` | `"fallback"` ranks below item tags |
@@ -975,7 +975,8 @@ When registering:
 | `[登记枪] 枪 的 栏：给的是 200，最多 99，照 99 算` (at most 99, counted as 99) | Above the maximum | Stay within the range in the table |
 | `[登记枪] 枪 的 栏：给的是 1，要 true 或 false` (needs true or false) | You wrote a number for a bool | Write `true` or `false` |
 | `[登记枪] 枪 的 gun_class：给的是 "riffle"，只收 pistol、smg、shotgun、rifle、sniper、mg` (only these are accepted) | The word is misspelled | Use one from the list |
-| `[登记枪] 枪 的 source：缺了或和登回调时的不一样，整行不收` (source missing or different, whole call refused) | There is no `source`, or the one in `add` differs from `register_with_config` | Write your mod ID |
+| `[登记枪] 枪 的 source：没写，照收，记在 模组 名下；请作者补上` (no source, accepted and filed under that mod) | A `register_gun` call has no `source`. If the caller cannot be identified, the line ends with `认不出是哪个模组登的` | Write your mod ID |
+| `[登记枪] 枪 的 source：缺了或和登回调时的不一样，整行不收` (source missing or different, whole call refused) | The `source` in `add` differs from `register_with_config`, or `source` is empty or not a string | Write your mod ID |
 | `[登记枪] 枪 的 source：nightrun 是长夜自己的名字，不收` (nightrun is The Long Night's own name, refused) | `source` is set to `nightrun` | Write your own mod ID |
 | `[登记枪] 缺物品 id 或栏目表，不收` (item ID or fields missing, refused) | The item ID is empty or the dictionary is `null` | Pass both |
 | `[登记枪] 枪：打着仗不能登记，不收` (cannot register during a run, refused) | Too late, the player is already in a room | Move it to `ModHook.OnModItemDirectoryInit` |

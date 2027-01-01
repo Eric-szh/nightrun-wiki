@@ -431,7 +431,7 @@ Works out who `n` shots go to, spread the way Sweep does it, and returns the num
 int[] SweepTargets(object target, int n)
 ```
 
-Besides the target, it counts only visible enemies on the eight tiles around them, 3 people at most in total.
+Besides the target, it counts only enemies on the eight tiles around them who are visible and not completely hidden by a crate or wall, 3 people at most in total.
 
 ### CanFireOnce
 

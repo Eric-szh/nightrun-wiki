@@ -950,7 +950,7 @@ private static Row ColdStation()
 - **Kinds of containers**: with `box_kinds` on the layout, each container has its own name and picture, and items are sorted by `item_box`. Items you do not list go in the container that already holds the most items.
 - **The vault**: containers of the kind named in `vault` hold the vault's own loot. Close it off with a card door, `d`. Do not put target containers, exits, switches or people inside, and do not let anyone move there, so that players without a card can still finish the room. Using a card alerts everyone in the room and turns them hostile.
 - **A site made only of themed rooms**: set `by_theme` to `true` in `loot`. The four tiers in `loot` are then not needed, and every station with a fight needs a `theme`. Classes of goods for the exits still go in `loot`.
-- With `look` set to a name such as `upper_med`, the card takes that zone's colour. For the floor, walls and furniture to change as well, set the site's `look` to `upper`.
+- With `look` set to a name such as `upper_med`, the room belongs to that zone: the card takes the zone's colour and the route map draws it as part of the zone. For the floor, walls and furniture to change as well, set the site's `look` to `upper`.
 
 ### Same layout, different places each trip
 
@@ -1706,12 +1706,12 @@ What you list in `items` also has to be in the four tiers. On leaving, goods of 
 |---|---|
 | `id` | Required: "your_mod_id.name", used by theme on a station; two sites cannot share one |
 | `name` | Required: Its name, a localization key: shown when you point at the card on the route map |
-| `look` | Colour of the card and, with look = upper on the site, floor, walls, light and decorations: upper_lobby, upper_med_out, upper_med, upper_sec_out, upper_sec, upper_eng_out, upper_eng, upper_ser_out, upper_ser; as the rest of the site if left out |
+| `look` | Which Upper Levels zone it belongs to: the card takes the zone colour, the route map draws it in that zone and, with look = upper on the site, floor, walls, light and decorations change too: upper_lobby, upper_med_out, upper_med, upper_sec_out, upper_sec, upper_eng_out, upper_eng, upper_ser_out, upper_ser; as the rest of the site if left out |
 | `loot` | Required: What containers in these rooms hold, a dictionary, see below |
 | `item_box` | Item id to the kind of container it goes in, an id from box_kinds; anything not listed, or whose kind is not in the room, goes in the fullest container |
 | `vault` | A vault, a dictionary, see below; none if left out |
 | `rules` | Special rules here, a list: cold, or shelf_tip (shelves, F, can be pushed over) |
-| `carry` | Which consumables the mercenaries in it carry: lobby, med, sec, eng or ser; none if left out |
+| `carry` | Which consumables the mercenaries in it carry: lobby, med, sec, eng, ser; none if left out |
 | `card` | Which department's card opens the card door (d) in the layout: sec (default), med, eng or ser; a command card opens any |
 
 **`loot` of a theme**

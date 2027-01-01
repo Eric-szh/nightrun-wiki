@@ -1,0 +1,1 @@
+import{_ as a,o as h,c as i,a2 as e}from"./chunks/framework.D06E2E-6.js";const u=JSON.parse('{"title":"礼物","description":"","frontmatter":{},"headers":[],"relativePath":"items/礼物.md","filePath":"items/礼物.md"}'),r={name:"items/礼物.md"};function d(n,t,l,o,s,b){return h(),i("div",null,[...t[0]||(t[0]=[e("",15)])])}const f=a(r,[["render",d]]);export{u as __pageData,f as default};
