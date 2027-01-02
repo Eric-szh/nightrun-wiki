@@ -9376,6 +9376,7 @@ If you need one of these, ask for it as shown below.
 If the interface cannot do what you want, tell me and I will look at adding it. Reply in the [guide thread](https://steamcommunity.com/workshop/filedetails/discussion/3844631228/574934781721234290/) on the Workshop, or find me on [Discord](https://discord.gg/9dgCnWkU8Y).
 
 - Requests that other mods can use too come first. Something only one mod needs is case by case, with no promises.
+- What you ask for is split into functions that other mods can use too, so the names and usage may differ from your request. Check the guide once they are done.
 - Anything added goes into this guide, and its name will not change after that.
 - I cannot add everything, or say when something will be ready. If I cannot add it, I will tell you why.
 
